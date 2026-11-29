@@ -1,0 +1,622 @@
+{
+  "id": "2026-11-29-claude-1",
+  "status": "published",
+  "title": "そろり！ゆきがっせん",
+  "genre": "弾よけ",
+  "concept": "指を動かしている間だけ時間が進む雪合戦。止まれば雪玉も宙で止まるので、飛んでくる軌道を読んでから一歩ずつすり抜け、投げてくる子にタッチする。急げば時間も速く流れる。雪玉を他の子に当てさせる「まきぞえ」も狙える。",
+  "howToPlay": "画面のどこでもドラッグすると子どもが動き、動いた分だけ時間が進む。雪玉をよけて、全員にタッチすれば次のステージ。",
+  "libraryDecision": "使わない。2Dの見下ろし画面で雪玉と子どもを描くだけなので Canvas 2D で十分で、物理演算や3Dを足しても「止まった時間の中で道を読む」核は強まらないと判断した。",
+  "soundDecision": "BGMは付けず、時間の速さに合わせて強まる風の音を鳴らす。動けばゴォッと吹き、止まると静まり返るので、耳でも時間が止まったと分かる。投げる音・かすめた音は時間が遅いほど低くなる。",
+  "improvements": [
+    {
+      "found": "①雪玉がなかなか飛んでこず、ステージ1〜2は一発もよけずにクリアできた ②構えの途中で一気に突っこめば必ずタッチでき、よける必要がない ③ステージクリアのボーナス表示が帯に隠れて読めない",
+      "changed": "最初の投げまでを短くし投げる間隔も縮めた。近づくと子どもが後ずさりし、近距離では短い構えで速い玉を投げ返すようにした。かすめ判定を広げ、ボーナス表示を帯の下へ移した。",
+      "foundEn": "(1) Snowballs came so late that stages 1-2 could be cleared without dodging once. (2) Dashing in mid-wind-up always got the tag, so dodging was pointless. (3) The clear bonus was hidden under the banner.",
+      "changedEn": "Shortened the first throw and the intervals. Kids now back away when you get close and answer with a quick, faster point-blank throw. Widened the graze zone and moved the bonus text below the banner."
+    },
+    {
+      "found": "①構えている子にはまだ一気に突っこめば取れてしまう ②「まきぞえ」は子どもが少し動くだけで外れ、ほぼ狙えない ③近距離で急に投げられたとき、何が起きたか分かりにくい",
+      "changed": "構え中に近づかれた子はその場で即座に投げるようにした（ステージ2からは近づくだけで短い構えの速球）。まきぞえの当たり判定を広げ、近距離の速球には頭上に「！」を出す。ゲームオーバーから再開までを少し短くした。",
+      "foundEn": "(1) A kid mid-wind-up could still be rushed and tagged. (2) Friendly fire missed whenever a kid shuffled slightly, so it was nearly impossible to set up. (3) Sudden point-blank throws were hard to read.",
+      "changedEn": "A kid being rushed mid-wind-up now releases instantly (and from stage 2 any close approach triggers a quick, faster throw). Widened the friendly-fire hitbox, added a red “!” over point-blank throwers, and shortened the restart wait."
+    },
+    {
+      "found": "①構えが始まった瞬間に近くにいると、予告なしで即座に投げられて理不尽だった ②「近づくと投げてくる」決まりが画面から見えず、なぜ当たったか分からない ③タイトルの説明が一番大事な決まりを伝えていない（後半は子どもが開始位置のすぐ近くに出ることも）",
+      "changed": "構えている子の周りに赤い「危険の輪」と、投げるまでの弧を描いた。輪に外から入ったときだけ即投げにし、近づくだけで速球を投げる仕組みはやめて決まりを輪の一つにまとめた。タイトル3行目を輪の説明にし、子どもは開始位置から離れた所に出るようにした。",
+      "foundEn": "(1) If you were close when a wind-up began, the kid threw instantly with no warning, which felt unfair. (2) The \"they throw when you get close\" rule was invisible, so hits felt unexplained. (3) The title did not state the key rule, and late stages could spawn kids right next to the start.",
+      "changedEn": "Winding-up kids now show a red danger ring plus an arc timing the throw. Only entering the ring from outside triggers an instant throw; the separate proximity fast-ball was removed so the rule is just the ring. The title's third line explains the ring, and kids spawn away from the start."
+    }
+  ],
+  "planning": {
+    "genreDraw": {
+      "ja": "弾よけ",
+      "en": "Bullet dodging",
+      "of": 56
+    },
+    "candidates": [
+      {
+        "idea": "弾よけ：指を動かしている間だけ時間が進む雪合戦。止まって雪玉の軌道を読み、すり抜けて投げる子にタッチする。",
+        "ideaEn": "Bullet dodging: a snowball fight where time moves only while your finger moves. Stop, read the snowballs, slip through and tag the throwers.",
+        "fromDraw": true
+      },
+      {
+        "idea": "風鈴の庭：風を指で起こし、いくつもの風鈴の鳴る順番で和音を作る目標なしの遊び場。",
+        "ideaEn": "Wind-chime garden: a goal-less playground where you stir the wind and make chords from the order the chimes ring.",
+        "fromDraw": false
+      },
+      {
+        "idea": "3Dの紙ひこうき：指で折り方を選び、投げて部屋の中の的を回って帰ってくる距離を競う。",
+        "ideaEn": "3D paper plane: choose folds with your finger and throw it around a room to loop past targets and come back.",
+        "fromDraw": false
+      }
+    ],
+    "chosen": 0
+  },
+  "structure": {
+    "goal": "score",
+    "ending": "fail",
+    "input": [
+      "drag"
+    ]
+  },
+  "i18n": {
+    "en": {
+      "title": "Tiptoe Snowball Fight",
+      "concept": "A snowball fight where time moves only while your finger moves. When you stop, snowballs freeze mid-air, so you read their paths and slip through step by step to tag the throwers. Rush and time rushes too. You can also trick kids into hitting each other.",
+      "howToPlay": "Drag anywhere to move; time advances only as much as you move. Dodge the snowballs and tag every kid to clear the stage.",
+      "libraryDecision": "None. A top-down 2D view of kids and snowballs is plenty for Canvas 2D; physics or 3D would not strengthen the core of reading paths in frozen time.",
+      "soundDecision": "No BGM; a wind sound grows with the speed of time. Moving makes it roar and stopping makes it hush, so you can hear time stop. Throw and graze sounds drop in pitch when time is slow."
+    }
+  },
+  "createdAt": "2026-11-29T09:06:27+09:00",
+  "specVersion": 11,
+  "maker": "claude",
+  "credits": [
+    {
+      "role": "main",
+      "name": "Claude Opus 5.5",
+      "vendor": "Anthropic",
+      "model": "claude-opus-5-5",
+      "via": "Claude Code"
+    }
+  ],
+  "generation": {
+    "pipeline": "Claude Code",
+    "trigger": "scheduled",
+    "startedAt": "2026-11-29T09:06:27+09:00",
+    "metricsFrom": "2026-11-29T00:05:37.299Z",
+    "transcript": "573d1129-9b69-41d4-9cfd-7e8c9e731bb5.jsonl",
+    "validationRuns": 7,
+    "finishedAt": "2026-11-29T09:24:19+09:00"
+  },
+  "autoTest": {
+    "passed": true,
+    "testedAt": "2026-11-29T09:20:48+09:00",
+    "version": 3,
+    "checks": [
+      {
+        "name": "容量が上限以内",
+        "ok": true,
+        "detail": "29.6KB / 200KB",
+        "nameEn": "Size within limit"
+      },
+      {
+        "name": "外部リソース・通信を使っていない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "No external resources or network calls"
+      },
+      {
+        "name": "共有ライブラリ以外のファイルを読み込んでいない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Loads no files except the shared library shelf"
+      },
+      {
+        "name": "alert/confirm/prompt/window.open を使っていない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "No alert/confirm/prompt/window.open"
+      },
+      {
+        "name": "Pointer Events でタッチ操作に対応している",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Touch input via Pointer Events"
+      },
+      {
+        "name": "長押しで文字選択・メニューが出ない指定がある",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Blocks text selection and menus on long press"
+      },
+      {
+        "name": "touch-action を指定している",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Sets touch-action"
+      },
+      {
+        "name": "日本語/英語で表示が切り替わる",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Display switches between Japanese and English"
+      },
+      {
+        "name": "Android: 描画されている",
+        "ok": true,
+        "detail": "canvas色数=107",
+        "nameEn": "Android: renders"
+      },
+      {
+        "name": "Android: タッチで開始・操作でき、画面が変化する",
+        "ok": true,
+        "detail": "canvas色数=97",
+        "nameEn": "Android: starts and responds to touch"
+      },
+      {
+        "name": "Android: 画面からはみ出さない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Android: no overflow"
+      },
+      {
+        "name": "iPhone: 描画されている",
+        "ok": true,
+        "detail": "canvas色数=94",
+        "nameEn": "iPhone: renders"
+      },
+      {
+        "name": "iPhone: タッチで開始・操作でき、画面が変化する",
+        "ok": true,
+        "detail": "canvas色数=94",
+        "nameEn": "iPhone: starts and responds to touch"
+      },
+      {
+        "name": "iPhone: 画面からはみ出さない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "iPhone: no overflow"
+      },
+      {
+        "name": "プレイ開始の合図（start）を送っている",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Sends the play \"start\" signal"
+      },
+      {
+        "name": "JavaScript エラーが出ない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "No JavaScript errors"
+      }
+    ],
+    "errors": []
+  },
+  "code": {
+    "bytes": 30296,
+    "lines": 615
+  },
+  "sound": {
+    "uses": true,
+    "idleHeard": 1,
+    "idleStarts": 0
+  },
+  "libraries": [],
+  "aiReview": {
+    "reviewer": {
+      "name": "Claude Opus 5.5",
+      "vendor": "Anthropic",
+      "model": "claude-opus-5-5"
+    },
+    "stars": 3,
+    "works": "ok",
+    "worst": "時間を進めたいだけの時も歩き回る必要があり、待つ場面の操作が少しもどかしい。当たると毎回ステージ1からやり直しになる。",
+    "comment": "止まると雪玉が宙に止まり、点線で行き先が見えるので、軌道を読んで一歩ずれる手触りは落ち着いていて気持ちいい。ステージ2で奥の子の3方向の玉が手前の子に重なる位置へ回りこみ、少しずつ時間を進めて「まきぞえ！」が決まった場面が一番楽しかった。一方、構え中の子に焦って突っこむと即投げで当たり、初めは何度か理不尽に感じた（赤い輪を描いて改善）。数分は普通に遊べるが、もう1回とまで強く引っぱる要素はまだ弱い。",
+    "similar": [
+      {
+        "title": "SUPERHOT",
+        "url": "https://en.wikipedia.org/wiki/Superhot",
+        "similarity": "高",
+        "note": "「動いたときだけ時間が進む」という中心の仕組みはこの作品が元。こちらは見下ろしの雪合戦で、撃たずにタッチで倒し、相手の雪玉を仲間に当てさせる点が違う。",
+        "note_en": "The core rule that time moves only when you move comes from this game. Mine is a top-down snowball fight where you tag instead of shoot and can make kids hit each other."
+      }
+    ],
+    "research": "「動くと時間が進む」仕組みのルーツを WebSearch で1回調べた。",
+    "i18n": {
+      "en": {
+        "worst": "Even when you only want time to pass you have to walk around, so waiting feels a bit fiddly. Every hit sends you back to stage 1.",
+        "comment": "Stopping freezes snowballs mid-air with a dotted path, so reading a trajectory and stepping aside feels calm and satisfying. The best moment was in stage 2: circling until the far kid's 3-way throw lined up with the near kid, inching time forward, and landing Friendly fire! Rushing a winding-up kid gets you hit point-blank, which felt unfair at first (now shown with a red ring). Fun for a few minutes, but the pull to play again is still modest.",
+        "research": "Searched the web once for the roots of the time-moves-when-you-move mechanic."
+      }
+    },
+    "method": "スマホ縦画面で 20 手プレイ（時間を止めて1手ずつ操作）",
+    "methodEn": "Played 20 moves on a portrait phone screen (time frozen between moves)",
+    "playLog": [
+      {
+        "step": 1,
+        "action": "tap(0.50,0.90) 120ms",
+        "note": "タイトルをタップして開始。指を止めると画面が青くなり時間が止まる",
+        "noteEn": "Tapped to start. With the finger still, the screen turns blue and time stops",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 2,
+        "action": "path(0.50,0.80→0.55,0.62) 900ms",
+        "note": "上へ進むと、手前の子が構えて赤い危険の輪が出た",
+        "noteEn": "Moving up, the near kid winds up and a red danger ring appears",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 3,
+        "action": "path(0.50,0.70→0.38,0.72) 700ms",
+        "note": "輪の外で左へ歩き、投げさせる。二人とも構えている",
+        "noteEn": "Walked left outside the rings to draw the throws; both kids are winding up",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 4,
+        "action": "path(0.50,0.70→0.45,0.73) 400ms",
+        "note": "雪玉が飛んだ。止まると玉も空中で止まり、点線で行き先が見える",
+        "noteEn": "A snowball is out. Stop and it hangs in mid-air, its path shown as a dotted line",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 5,
+        "action": "path(0.35,0.75→0.60,0.70→0.72,0.52) 700ms",
+        "note": "玉の手前を横切って、投げ終えた子へ回りこむ",
+        "noteEn": "Crossed ahead of the ball and circled toward the kid who just threw",
+        "image": "ai-play/step-05.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 6,
+        "action": "path(0.70,0.60→0.78,0.60) 300ms",
+        "note": "上の子の玉が逃げた子に当たって「まきぞえ！」+200",
+        "noteEn": "The top kid's ball hit the fleeing kid: Friendly fire! +200",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 7,
+        "action": "path(0.80,0.60→0.70,0.35) 500ms → wait 300ms",
+        "note": "投げた直後のすきに上の子へ走る",
+        "noteEn": "Ran at the top kid in its post-throw opening",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 8,
+        "action": "path(0.60,0.50→0.49,0.44) 250ms",
+        "note": "すぐ横まで来た。短く一歩でタッチ",
+        "noteEn": "Right next to it now. One short step to tag",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 9,
+        "action": "path(0.50,0.70→0.50,0.69) 200ms → wait 1800ms",
+        "note": "ステージ2へ。3方向に投げる緑の子が2人と雪の壁",
+        "noteEn": "On to stage 2: two green 3-way throwers and a snow wall",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 10,
+        "action": "path(0.50,0.80→0.42,0.66) 800ms",
+        "note": "左上の緑の子たちへ進む",
+        "noteEn": "Advanced toward the green kids",
+        "image": "ai-play/step-10.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 11,
+        "action": "path(0.40,0.75→0.50,0.75) 500ms",
+        "note": "奥の子の3本の点線が手前の子にかかるよう右へ回る",
+        "noteEn": "Circled right so the far kid's three aim lines cross the near kid",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 12,
+        "action": "path(0.50,0.75→0.58,0.75) 500ms",
+        "note": "右の線が手前の子に重なった。二人とも構えている",
+        "noteEn": "The right line now overlaps the near kid; both are winding up",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 13,
+        "action": "path(0.60,0.75→0.66,0.75) 400ms",
+        "note": "少し動いて投げさせる。3つの玉が手前の子のほうへ",
+        "noteEn": "Moved a little to trigger the throws; three balls head for the near kid",
+        "image": "ai-play/step-13.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 14,
+        "action": "path(0.66,0.75→0.70,0.75) 400ms",
+        "note": "時間を少しずつ進めて見守る",
+        "noteEn": "Inched time forward and watched",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 15,
+        "action": "path(0.70,0.75→0.74,0.75) 300ms",
+        "note": "仲間の玉で手前の子がたおれた。まきぞえ +200",
+        "noteEn": "The near kid went down to its friend's snowball: friendly fire +200",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 16,
+        "action": "path(0.75,0.75→0.55,0.50) 600ms",
+        "note": "玉の通り道の右側を通って、最後の子へ近づく",
+        "noteEn": "Passed to the right of the balls' paths toward the last kid",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 17,
+        "action": "path(0.50,0.50→0.36,0.43) 400ms",
+        "note": "壁の上を回って左上へ半分ほど詰める",
+        "noteEn": "Went over the wall and closed half the distance up-left",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 18,
+        "action": "path(0.40,0.45→0.31,0.39) 250ms",
+        "note": "あと少し。構えが始まらないうちに一歩",
+        "noteEn": "Almost there. One step before a wind-up starts",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 19,
+        "action": "path(0.30,0.40→0.18,0.35) 250ms → wait 300ms",
+        "note": "すぐ横まで来た。タッチしてステージ2クリア",
+        "noteEn": "Right beside it. Tagged it to clear stage 2",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 20,
+        "action": "path(0.30,0.40→0.31,0.34) 200ms → wait 300ms",
+        "note": "構えが始まったが、輪の中にいたので即投げされない。投げる前にタッチ",
+        "noteEn": "It began winding up, but I was already inside so no instant throw. Tagged before it threw",
+        "image": "ai-play/step-20.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      }
+    ],
+    "reviewedAt": "2026-11-29T09:24:19+09:00"
+  },
+  "publishedAt": "2026-11-29T09:24:19+09:00",
+  "metrics": {
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "thinkingTokens": 16058,
+    "outputTokens": 47075,
+    "contextTokens": 25076399,
+    "turns": 129,
+    "toolCalls": 134,
+    "webSearches": 0,
+    "minutes": 18.7,
+    "from": "2026-11-29T00:05:37.299Z",
+    "to": "2026-11-29T00:24:19.231Z",
+    "method": "Claude Code のセッション記録から集計（企画開始〜自己採点完了）",
+    "methodEn": "Summed from the Claude Code session log (from planning to finishing the self-review)",
+    "recordedAt": "2026-11-29T09:24:19+09:00",
+    "validationRuns": 7,
+    "codeKB": 29.6
+  }
+}
