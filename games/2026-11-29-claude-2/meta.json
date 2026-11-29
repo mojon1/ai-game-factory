@@ -1,0 +1,738 @@
+{
+  "id": "2026-11-29-claude-2",
+  "status": "published",
+  "title": "ふわっと！けん玉道場",
+  "genre": "物理おもちゃ",
+  "concept": "けん玉の「ひざで受ける」を指の手触りにした。指を上へはじいて止めると玉がとび、落ちてくる玉に合わせて手を下げるとふわっと乗る。強く当てると弾かれる。皿の乗せかえ、ふって回した玉の穴を下に向けてさす とめけんまで、10の技を一つずつ身につけていくのが核。",
+  "howToPlay": "画面のどこでも指を動かすと けん が動きます。すばやく上へはじいて止めると玉がとぶので、落ちてくる玉の下へ皿をまわりこませて受けます。",
+  "libraryDecision": "使わない。玉と糸と皿の受け止めは「皿の上で手を下げると衝撃がやわらぐ」「糸が張ったときだけ玉が回る」など独自の決まりが核なので、物理ライブラリより自前の小さな計算の方が手触りを細かく合わせられる。横から見た2Dが、玉と皿の高さの関係を一番読みやすいので3Dにもしない。",
+  "soundDecision": "BGMは付けず、木がぶつかる「カン」という音を Web Audio で作った。連続で乗せるたびに音が五音階で上がっていくので、受け続けること自体が小さな曲になる。ふわっと受けたときは小さな鈴、とめけんは鐘、弾かれたときは低い「コツ」と、受け方の良し悪しが耳で分かる。",
+  "improvements": [
+    {
+      "found": "①まっすぐ上げるだけで一番むずかしいはずの「とめけん」が勝手に決まってしまい、目標の順番が崩れる ②成功の帯と次の技の札が、けんと玉の飛ぶ場所に重なって見えない ③一度上へはじくと けん が画面の上端に張りついたままで、次がはじけない（糸も紙の背景に溶けて見えない）",
+      "changed": "玉の穴の向きは糸が張っている間だけ変わり、空中では回転を保つようにした（まっすぐ上げると穴は上向きのまま。ふって回すか、穴が下の状態で皿から上げる必要がある）。札と帯は画面下の畳の上へ移動。指を離すと腕がゆっくり元の高さへ戻るようにし、糸は縁取りを付けて見えるようにした。強く当たって弾かれたときは「強すぎ！手を下げて受けて」と出す",
+      "foundEn": "1) A plain straight flick landed the Spike, the hardest trick, by accident 2) The success banner and next-trick card covered the ken and the ball's flight 3) After one flick the ken stuck to the top edge and couldn't flick again (and the string vanished against the paper)",
+      "changedEn": "The ball's hole now turns only while the string is taut and keeps its spin in the air, so a straight flick keeps the hole up (you must swing to spin it, or pop it from a cup with the hole down). Card and banner moved to the tatami at the bottom. Releasing the finger slowly brings the arm back to rest height; the string got an outline. A too-hard landing says \"Too hard! Give with it\""
+    },
+    {
+      "found": "①空中の玉がどこへ落ちるか読みにくく、皿をどこへ動かせばいいか分からない ②とめけんで弾かれても、穴の向きが悪いのか位置がずれたのか分からない ③強くはじくと頭上で糸が張って玉が横へ振られ、受けられない（指を離したとき けん が戻る動きが、頭上の玉まで引っぱっていた）",
+      "changed": "落ちる先を予測した点線を出し、受けられる皿を光らせた。けん先で弾かれたときは「穴が下を向いてない」「けん先からずれた」と理由を出す。頭上で糸が張ったら勢いを吸収してほぼ真下へ落ちるようにし、腕が戻る動きは玉が下にぶら下がっているときだけにした。皿の受け幅を少し広げ、重力を弱めて玉がふわっと長く浮くようにした",
+      "foundEn": "1) Hard to read where the airborne ball will land, so you don't know where to move the cup 2) When the spike bounces the ball you can't tell whether the hole or the position was wrong 3) A strong flick snapped the string overhead and swung the ball sideways (the arm's return motion was also dragging the ball overhead)",
+      "changedEn": "A dotted line now predicts the landing spot and the cup that will catch it glows. A spike bounce says \"Hole not facing down\" or \"Missed the spike tip\". An overhead string snap absorbs the swing so the ball drops almost straight, and the arm only returns while the ball hangs below. Cups catch a bit wider and gravity is lighter, so the ball floats longer"
+    },
+    {
+      "found": "①まっすぐ強くはじくと、頭上で糸が張った勢いで穴が必ず下を向き、とめけんが毎回勝手に決まる（逆に狙って回すと速すぎて読めない） ②連続が途切れても何も起きず、記録の手応えがない ③技がいくつも同時に決まると成功の帯が順番待ちで遅れ、文字が重なり、ベスト表示も途中のれんぞくを数えない",
+      "changed": "穴を回すのは「玉がけんより下で糸が張っているとき」だけにし、糸から離れる瞬間の回り方がそのまま空中の回転になるようにした（ななめにはじく・ふると回る。まっすぐだと回らない）。回転は毎秒1回ほどに抑え、緑の弧が出た瞬間に けん先を合わせる遊びにした。とめけんは技の7番目へ。途切れたときは「○れんぞくで終了」と音、ベスト更新は鈴。帯は順番待ちのとき短く、文字は重ならないようずらし、ベストに今のれんぞくを反映",
+      "foundEn": "1) A strong straight flick always snapped the hole downward overhead, so the Spike landed by itself every time (and a deliberately spun ball turned too fast to read) 2) Nothing happened when a combo broke, so records felt empty 3) Several tricks at once queued slow banners, pop-up texts overlapped, and Best ignored the running combo",
+      "changedEn": "The hole now turns only while the string is taut below the ken, and the turn it has when leaving the string becomes its spin in the air (a slanted flick or a swing spins it; a straight one does not). Spin is capped at about one turn per second, so the game is to meet the green arc with the spike tip. Spike moved to 7th. A broken combo shows \"N combo\" with a sound, a new best rings a bell. Queued banners are shorter, texts stagger, Best counts the running combo"
+    }
+  ],
+  "planning": {
+    "genreDraw": {
+      "ja": "その他",
+      "en": "Other",
+      "of": 56
+    },
+    "candidates": [
+      {
+        "idea": "けん玉。指で けん を動かし、糸でつながった玉を皿にのせる。落ちる玉に合わせて手を下げると衝撃がやわらぐ「受け」の手触りと、10の技を身につけていく道場形式。",
+        "ideaEn": "Kendama. Move the ken with your finger and land the string-tied ball in the cups. Lowering your hand with the falling ball softens the catch; learn ten tricks dojo-style.",
+        "fromDraw": true
+      },
+      {
+        "idea": "物干しざおの洗たくばさみ。風にゆれる洗たく物を、つり合いを見ながら一枚ずつ干していき、落とさずに全部干しきる物理パズル。",
+        "ideaEn": "A clothesline balance puzzle: hang laundry piece by piece in the wind, keeping it balanced so nothing falls.",
+        "fromDraw": false
+      },
+      {
+        "idea": "雪の結晶づくり。六分の一の扇形を指でなぞると六方向に写って結晶になり、空から降ってくるお題の形に近づける。",
+        "ideaEn": "Snowflake maker: trace one sixth of a flake and it mirrors six ways; match the shapes falling from the sky.",
+        "fromDraw": false
+      }
+    ],
+    "chosen": 0
+  },
+  "structure": {
+    "goal": "complete",
+    "ending": "none",
+    "input": [
+      "drag",
+      "swipe"
+    ]
+  },
+  "i18n": {
+    "en": {
+      "title": "Soft Hands Kendama Dojo",
+      "concept": "Turns the kendama \"catch with your knees\" into a finger feel. Flick up and stop to launch the ball, then lower your hand with the falling ball so it lands softly; hit too hard and it bounces off. From cup hops to the spike — spin the ball by swinging so its hole faces down — the core is mastering ten tricks one by one.",
+      "howToPlay": "Drag anywhere to move the ken. Flick up quickly and stop to launch the ball, then slide a cup under it as it falls.",
+      "libraryDecision": "None. The core rules are custom — lowering the cup softens the impact, the ball only turns while the string is taut — so a small hand-written simulation tunes the feel better than a physics library. A 2D side view shows the height of ball and cup most clearly, so no 3D either.",
+      "soundDecision": "No BGM; a wooden \"clack\" made with Web Audio. Each landing in a combo climbs a pentatonic scale, so keeping the ball up becomes a little tune. A soft catch adds a small bell, the spike a chime, and a bounce a dull knock, so you hear how well you caught it."
+    }
+  },
+  "createdAt": "2026-11-29T12:07:51+09:00",
+  "specVersion": 11,
+  "maker": "claude",
+  "credits": [
+    {
+      "role": "main",
+      "name": "Claude Opus 5.5",
+      "vendor": "Anthropic",
+      "model": "claude-opus-5-5",
+      "via": "Claude Code"
+    }
+  ],
+  "generation": {
+    "pipeline": "Claude Code",
+    "trigger": "scheduled",
+    "startedAt": "2026-11-29T12:07:51+09:00",
+    "metricsFrom": "2026-11-29T03:05:42.254Z",
+    "transcript": "c24dfe04-a60e-4bff-a8ab-c5d7893e39b7.jsonl",
+    "validationRuns": 7,
+    "finishedAt": "2026-11-29T12:29:38+09:00"
+  },
+  "autoTest": {
+    "passed": true,
+    "testedAt": "2026-11-29T12:28:57+09:00",
+    "version": 3,
+    "checks": [
+      {
+        "name": "容量が上限以内",
+        "ok": true,
+        "detail": "33.4KB / 200KB",
+        "nameEn": "Size within limit"
+      },
+      {
+        "name": "外部リソース・通信を使っていない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "No external resources or network calls"
+      },
+      {
+        "name": "共有ライブラリ以外のファイルを読み込んでいない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Loads no files except the shared library shelf"
+      },
+      {
+        "name": "alert/confirm/prompt/window.open を使っていない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "No alert/confirm/prompt/window.open"
+      },
+      {
+        "name": "Pointer Events でタッチ操作に対応している",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Touch input via Pointer Events"
+      },
+      {
+        "name": "長押しで文字選択・メニューが出ない指定がある",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Blocks text selection and menus on long press"
+      },
+      {
+        "name": "touch-action を指定している",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Sets touch-action"
+      },
+      {
+        "name": "日本語/英語で表示が切り替わる",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Display switches between Japanese and English"
+      },
+      {
+        "name": "Android: 描画されている",
+        "ok": true,
+        "detail": "canvas色数=158",
+        "nameEn": "Android: renders"
+      },
+      {
+        "name": "Android: タッチで開始・操作でき、画面が変化する",
+        "ok": true,
+        "detail": "canvas色数=145",
+        "nameEn": "Android: starts and responds to touch"
+      },
+      {
+        "name": "Android: 画面からはみ出さない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Android: no overflow"
+      },
+      {
+        "name": "iPhone: 描画されている",
+        "ok": true,
+        "detail": "canvas色数=122",
+        "nameEn": "iPhone: renders"
+      },
+      {
+        "name": "iPhone: タッチで開始・操作でき、画面が変化する",
+        "ok": true,
+        "detail": "canvas色数=133",
+        "nameEn": "iPhone: starts and responds to touch"
+      },
+      {
+        "name": "iPhone: 画面からはみ出さない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "iPhone: no overflow"
+      },
+      {
+        "name": "プレイ開始の合図（start）を送っている",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Sends the play \"start\" signal"
+      },
+      {
+        "name": "JavaScript エラーが出ない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "No JavaScript errors"
+      }
+    ],
+    "errors": []
+  },
+  "code": {
+    "bytes": 34200,
+    "lines": 696
+  },
+  "sound": {
+    "uses": true,
+    "idleHeard": 0,
+    "idleStarts": 0
+  },
+  "libraries": [],
+  "aiReview": {
+    "reviewer": {
+      "name": "Claude Opus 5.5",
+      "vendor": "Anthropic",
+      "model": "claude-opus-5-5"
+    },
+    "stars": 3,
+    "works": "ok",
+    "worst": "はじく強さと けん を回りこませる距離の加減がつかめるまで、最初の数回は玉が皿の横を通りすぎるだけになる。とめけんは回転と高さを同時に合わせる必要があり、かなり難しい",
+    "comment": "強くはじいた玉が頭上で止まり、点線の先に大皿を合わせると光って「カン！」と乗る瞬間は気持ちいい。大皿からポンと上げて左へ大きく動かし、小皿で受けて音が一段上がった のせかえ が一番楽しかった。手を回して「ぐるり！」も決まった。10の技が次々に出るので目標は見えるが、慣れるまでの空振りが続くと飽きる人もいそう。自己プレイは操作をまとめて送る形式で、玉を見ながらの細かい調整はできていない",
+    "similar": [
+      {
+        "title": "Tomeken (iPhone)",
+        "url": "https://toucharcade.com/games/tomeken-lite",
+        "similarity": "高",
+        "note": "2Dのけん玉をタッチで操作し、皿やけん先で受ける技を決める点が同じ。こちらは落ちる玉に合わせて手を下げる受けの衝撃、点線の落下予測、10の技を順に身につける道場形式が違う",
+        "note_en": "Same 2D touch kendama with cup and spike catches. This game differs with impact-softening by lowering the hand, a predicted drop line, and a dojo of ten tricks to master in order"
+      },
+      {
+        "title": "けん玉（Kendama）",
+        "url": "https://en.wikipedia.org/wiki/Kendama",
+        "similarity": "中",
+        "note": "元になった日本の伝統玩具。大皿・小皿・とめけん・日本一周・もしかめなどの技名を借りた。中皿や持ち替えは省き、皿を上向きに単純化した",
+        "note_en": "The traditional Japanese toy it is based on; trick names like big cup, spike, Around Japan and Moshikame are borrowed. The middle cup and grip changes were left out and the cups simplified to face up"
+      }
+    ],
+    "research": "WebSearchで「kendama game app touch physics catch ball cup」を検索し、タッチ操作のけん玉アプリとけん玉の解説を確認した",
+    "i18n": {
+      "en": {
+        "worst": "Until you get a feel for how hard to flick and how far to slide, the first few tries just send the ball past the cups. The Spike needs spin and height matched at once and is quite hard",
+        "comment": "Flicking hard, watching the ball stall overhead, lining the big cup up with the dotted line until it glows and lands with a clack feels good. The best moment was the cup hop: pop from the big cup, slide far left, catch in the small cup with the note stepping up. I also pulled off a Loop by circling my hand. Ten tricks keep a goal in view, but early misses may bore some players. In self-play actions were sent in batches, so I couldn't fine-tune while watching the ball",
+        "research": "Searched the web for kendama touch-physics game apps and checked kendama references"
+      }
+    },
+    "method": "スマホ縦画面で 13 手プレイ（時間を止めて1手ずつ操作）",
+    "methodEn": "Played 13 moves on a portrait phone screen (time frozen between moves)",
+    "playLog": [
+      {
+        "step": 1,
+        "action": "tap(0.50,0.50) 120ms",
+        "note": "タイトルをタップ。下の札に「つぎの技：大皿」、ヒントは「すばやく上へ動かしてピタッと止める」",
+        "noteEn": "Tap the title. Card: Next: Big Cup. Hint: flick up and stop sharply",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 2,
+        "action": "path(0.50,0.80→0.50,0.55→0.63,0.55) 150ms",
+        "note": "思いきり上へはじいて右へずらす。玉が高く上がる",
+        "noteEn": "Strong flick up, slide right; the ball flies high",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 3,
+        "action": "wait 300ms",
+        "note": "玉が頂点で止まり、点線が落ちる先を示す。大皿から少しずれている",
+        "noteEn": "Ball stalls at the top; the dotted line shows it will miss the big cup slightly",
+        "image": "ai-play/step-03.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 4,
+        "action": "swipe(0.50,0.60→0.57,0.60) 100ms",
+        "note": "少し右へ。点線の先に大皿が来て光った",
+        "noteEn": "Nudge right; the big cup is under the line and glows",
+        "image": "ai-play/step-04.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 5,
+        "action": "wait 400ms",
+        "note": "カン！と大皿に乗った。大皿 成功の帯",
+        "noteEn": "Clack! In the big cup. Big Cup done",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "save",
+            "data": {
+              "done": [
+                "ozara"
+              ],
+              "best": 0
+            }
+          }
+        ]
+      },
+      {
+        "step": 6,
+        "action": "swipe(0.50,0.70→0.50,0.58) 90ms",
+        "note": "大皿から軽くポンと上げる",
+        "noteEn": "Pop the ball up from the big cup",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "save",
+            "data": {
+              "done": [
+                "ozara"
+              ],
+              "best": 0
+            }
+          }
+        ]
+      },
+      {
+        "step": 7,
+        "action": "swipe(0.60,0.60→0.35,0.60) 130ms",
+        "note": "左へ大きく動かして小皿を玉の下へ",
+        "noteEn": "Slide far left to bring the small cup under",
+        "image": "ai-play/step-07.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "save",
+            "data": {
+              "done": [
+                "ozara"
+              ],
+              "best": 0
+            }
+          }
+        ]
+      },
+      {
+        "step": 8,
+        "action": "wait 400ms",
+        "note": "小皿に乗って2れんぞく。音が一段上がる。のせかえ成功",
+        "noteEn": "Small cup, 2 combo, pitch goes up. Cup Hop done",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "save",
+            "data": {
+              "done": [
+                "ozara"
+              ],
+              "best": 0
+            }
+          },
+          {
+            "agf": "save",
+            "data": {
+              "done": [
+                "ozara",
+                "kozara"
+              ],
+              "best": 0
+            }
+          },
+          {
+            "agf": "save",
+            "data": {
+              "done": [
+                "ozara",
+                "kozara",
+                "norikae"
+              ],
+              "best": 0
+            }
+          }
+        ]
+      },
+      {
+        "step": 9,
+        "action": "wait 2000ms",
+        "note": "成功の帯が順に出る。腕がゆっくり元の高さへ戻る",
+        "noteEn": "Success banners in turn; the arm slowly returns to rest",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "save",
+            "data": {
+              "done": [
+                "ozara"
+              ],
+              "best": 0
+            }
+          },
+          {
+            "agf": "save",
+            "data": {
+              "done": [
+                "ozara",
+                "kozara"
+              ],
+              "best": 0
+            }
+          },
+          {
+            "agf": "save",
+            "data": {
+              "done": [
+                "ozara",
+                "kozara",
+                "norikae"
+              ],
+              "best": 0
+            }
+          }
+        ]
+      },
+      {
+        "step": 10,
+        "action": "wait 1500ms",
+        "note": "技3つで「初段 合格！」の画面",
+        "noteEn": "Three tricks: the 1st Dan card",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "save",
+            "data": {
+              "done": [
+                "ozara"
+              ],
+              "best": 0
+            }
+          },
+          {
+            "agf": "save",
+            "data": {
+              "done": [
+                "ozara",
+                "kozara"
+              ],
+              "best": 0
+            }
+          },
+          {
+            "agf": "save",
+            "data": {
+              "done": [
+                "ozara",
+                "kozara",
+                "norikae"
+              ],
+              "best": 0
+            }
+          }
+        ]
+      },
+      {
+        "step": 11,
+        "action": "wait 500ms",
+        "note": "0.7秒たって「タップで続ける」が出た",
+        "noteEn": "After 0.7s, Tap to continue appears",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "save",
+            "data": {
+              "done": [
+                "ozara"
+              ],
+              "best": 0
+            }
+          },
+          {
+            "agf": "save",
+            "data": {
+              "done": [
+                "ozara",
+                "kozara"
+              ],
+              "best": 0
+            }
+          },
+          {
+            "agf": "save",
+            "data": {
+              "done": [
+                "ozara",
+                "kozara",
+                "norikae"
+              ],
+              "best": 0
+            }
+          }
+        ]
+      },
+      {
+        "step": 12,
+        "action": "tap(0.50,0.50) 120ms",
+        "note": "タップで再開。玉は小皿に乗ったまま",
+        "noteEn": "Tap to resume; the ball is still in the small cup",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "save",
+            "data": {
+              "done": [
+                "ozara"
+              ],
+              "best": 0
+            }
+          },
+          {
+            "agf": "save",
+            "data": {
+              "done": [
+                "ozara",
+                "kozara"
+              ],
+              "best": 0
+            }
+          },
+          {
+            "agf": "save",
+            "data": {
+              "done": [
+                "ozara",
+                "kozara",
+                "norikae"
+              ],
+              "best": 0
+            }
+          }
+        ]
+      },
+      {
+        "step": 13,
+        "action": "path(0.67,0.62→0.65,0.67→0.58,0.70→0.50,0.71→0.41,0.70→0.35,0.67→0.33,0.62→0.35,0.57→0.41,0.54→0.50,0.53→0.58,0.54→0.65,0.57→0.67,0.62→0.67,0.62→0.65,0.67→0.58,0.70→0.50,0.71→0.41,0.70→0.35,0.67→0.33,0.62→0.35,0.57→0.41,0.54→0.50,0.53→0.58,0.54→0.65,0.57→0.67,0.62→0.67,0.62→0.65,0.67→0.58,0.70→0.50,0.71→0.41,0.70→0.35,0.67→0.33,0.62→0.35,0.57→0.41,0.54→0.50,0.53→0.58,0.54→0.65,0.57→0.67,0.62) 1500ms",
+        "note": "指で大きく円をかいて玉を回す。ぐるり！のあと、玉が大皿に落ちてきた",
+        "noteEn": "Draw big circles to whirl the ball: Loop! Then it dropped into the big cup",
+        "image": "ai-play/step-13.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "save",
+            "data": {
+              "done": [
+                "ozara"
+              ],
+              "best": 0
+            }
+          },
+          {
+            "agf": "save",
+            "data": {
+              "done": [
+                "ozara",
+                "kozara"
+              ],
+              "best": 0
+            }
+          },
+          {
+            "agf": "save",
+            "data": {
+              "done": [
+                "ozara",
+                "kozara",
+                "norikae"
+              ],
+              "best": 0
+            }
+          },
+          {
+            "agf": "end",
+            "score": 2
+          },
+          {
+            "agf": "save",
+            "data": {
+              "done": [
+                "ozara",
+                "kozara",
+                "norikae"
+              ],
+              "best": 2
+            }
+          },
+          {
+            "agf": "save",
+            "data": {
+              "done": [
+                "ozara",
+                "kozara",
+                "norikae",
+                "gururi"
+              ],
+              "best": 2
+            }
+          }
+        ]
+      }
+    ],
+    "reviewedAt": "2026-11-29T12:29:38+09:00"
+  },
+  "publishedAt": "2026-11-29T12:29:38+09:00",
+  "metrics": {
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "thinkingTokens": 48274,
+    "outputTokens": 64345,
+    "contextTokens": 29480707,
+    "turns": 127,
+    "toolCalls": 150,
+    "webSearches": 0,
+    "minutes": 23.9,
+    "from": "2026-11-29T03:05:42.254Z",
+    "to": "2026-11-29T03:29:38.248Z",
+    "method": "Claude Code のセッション記録から集計（企画開始〜自己採点完了）",
+    "methodEn": "Summed from the Claude Code session log (from planning to finishing the self-review)",
+    "recordedAt": "2026-11-29T12:29:38+09:00",
+    "validationRuns": 7,
+    "codeKB": 33.4
+  }
+}
