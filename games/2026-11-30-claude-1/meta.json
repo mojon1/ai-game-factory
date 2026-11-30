@@ -1,0 +1,873 @@
+{
+  "id": "2026-11-30-claude-1",
+  "status": "published",
+  "title": "あみだ！くじびき迷宮",
+  "genre": "ローグライク",
+  "concept": "勇者はあみだくじの道しか歩けない。朱の横線を数本足すだけで、通る道すじも、拾う剣も、ぶつかる魔物も、たどりつく出口もいっせいに組みかわる。光る予想の道を見ながら一本ずつ引き直し、剣を先に、魔物はあとに、最後は階段へ、と道順を組み立てるのが核。",
+  "howToPlay": "縦線のあいだを指でなぞると道が変わり、はなすと朱の横線が引けます。光る道が勇者の通る道。剣を先に拾い、階段へ着くように線を引いて「すすむ」。",
+  "libraryDecision": "使わない。あみだくじの線と道すじをはっきり見せることが一番大事で、Canvas 2D の線画で足りる。3Dや物理は道の読みやすさを下げるだけと判断した。",
+  "soundDecision": "効果音だけを Web Audio で作る。勇者が一段下りるたびに音階が上がり、横線を渡るとカツンと鳴るので、道の長さとくじの切りかわりが耳でも分かる。考える時間を邪魔しないよう BGM は入れない。",
+  "improvements": [
+    {
+      "found": "①勇者と残りの線の表示が上の表示に重なる ②どこに線を引けるか分かりにくく「そこには引けない」が続く ③引いた朱の線が光る道の下に隠れて見えない",
+      "changed": "表示を上の帯にまとめて勇者を下げた。指でなぞるとその場所の線を仮に引いた道がすぐ光るようにし（はなすと決定）、引ける場所の点を濃くした。朱の線を道より上に描いた。",
+      "foundEn": "(1) The hero and the rung counter overlapped the HUD. (2) It was unclear where rungs could go, so 'can't draw there' kept appearing. (3) My red rungs were hidden under the glowing route.",
+      "changedEn": "Moved the counter into the HUD and lowered the hero. Sliding a finger now previews the route with a temporary rung (lift to draw), and valid spots are clearer. Red rungs are drawn above the route."
+    },
+    {
+      "found": "①♥がまったく減らず緊張がない（剣で⚔が上がり続け魔物が追いつかない） ②先に剣を拾えば勝てる魔物かどうかが盤面から読めない ③最後に とげに落ちる道なのを見落とす",
+      "changed": "魔物の強さを階が進むほど加速して伸びるようにし、ぬしを強化、剣を少し減らした（自動の解き手で中央値13階で倒れることを確認）。道の上の魔物に、その時の⚔で受けるダメージ（-2♥・✓・盾）を表示。とげ行きのときは とげに -3♥ と出し、予告にも「とげ!」を足した。",
+      "foundEn": "(1) ♥ never dropped: swords kept raising ⚔ faster than monsters grew. (2) You couldn't read whether a monster was safe after the swords picked up earlier on the route. (3) It was easy to miss that the route ended on spikes.",
+      "changedEn": "Monster power now accelerates with depth, the boss is stronger and swords a bit rarer (a greedy auto-solver now falls around floor 13). Monsters on the route show the damage at the ⚔ you'll have then (-2♥ / ✓ / shield). Spike endings show -3♥ on the tile and in the forecast."
+    },
+    {
+      "found": "①地下2階で急に魔物が強くなり、どう引いても倒れる盤が出た ②とげの -3♥ の文字が下のボタンに重なる ③結果画面の背景が透けて文字が読みにくい",
+      "changed": "序盤の魔物の強さの上がり方をなだらかにし（後半は加速のまま）、-3♥ の表示をとげの上へ移し、結果と宝えらびの背景を暗くした。",
+      "foundEn": "(1) On B2 monsters jumped in strength and some boards were lethal whatever you drew. (2) The spike -3♥ label touched the GO button. (3) The board showed through the result screen, making text hard to read.",
+      "changedEn": "Smoothed the early power curve (late game still accelerates), moved the -3♥ label above the spike tile, and darkened the result and relic overlays."
+    }
+  ],
+  "planning": {
+    "genreDraw": {
+      "ja": "ローグライク",
+      "en": "Roguelike",
+      "of": 56
+    },
+    "candidates": [
+      {
+        "idea": "あみだくじ型ローグライク。横線を足して勇者の道を組み立て、剣・回復・魔物を拾う順番を決めて階段へ。階ごとに宝を1つ選んで育てる。",
+        "ideaEn": "An amidakuji roguelike: add rungs to route the hero, choosing the order of swords, potions and monsters on the way to the stairs, picking a relic each floor.",
+        "fromDraw": true
+      },
+      {
+        "idea": "しゃぼん玉を吹く遊び場。息の長さ（長押し）と指の動きで大きさと形が変わり、風に流れて割れるまでを眺める。",
+        "ideaEn": "A soap-bubble playground: hold to blow, drag to shape, and watch bubbles drift until they pop.",
+        "fromDraw": false
+      },
+      {
+        "idea": "つり竿のしなり。魚が引くときは糸をゆるめ、休んだ瞬間に巻く。3Dの水面で糸の角度から魚の向きを読む。",
+        "ideaEn": "Fishing-rod tension: ease off when the fish pulls and reel when it rests, reading its direction from the line angle on a 3D water surface.",
+        "fromDraw": false
+      }
+    ],
+    "chosen": 0
+  },
+  "structure": {
+    "goal": "score",
+    "ending": "fail",
+    "input": [
+      "drag",
+      "tap"
+    ]
+  },
+  "i18n": {
+    "en": {
+      "title": "Amida! Ladder Dungeon",
+      "concept": "The hero can only walk an amidakuji ladder. Adding a few red rungs reshuffles the whole route at once: which swords you grab, which monsters you meet, which exit you reach. Re-drawing rungs while watching the glowing predicted path to get swords first, monsters later, and the stairs last is the core.",
+      "howToPlay": "Slide a finger between the vertical lines to try routes; lift to draw a red rung. The glowing route is the hero's path. Grab swords first, reach the stairs, then tap GO.",
+      "libraryDecision": "None. Showing the ladder and route clearly matters most, and Canvas 2D line art does that. 3D or physics would only make the path harder to read.",
+      "soundDecision": "Sound effects only, made with Web Audio. Each step down rises in pitch and crossing a rung clicks, so you hear the route length and the ladder switching. No BGM so it does not disturb thinking time."
+    }
+  },
+  "createdAt": "2026-11-30T09:59:19+09:00",
+  "specVersion": 11,
+  "maker": "claude",
+  "credits": [
+    {
+      "role": "main",
+      "name": "Claude Opus 5.5",
+      "vendor": "Anthropic",
+      "model": "claude-opus-5-5",
+      "via": "Claude Code"
+    }
+  ],
+  "generation": {
+    "pipeline": "Claude Code",
+    "trigger": "scheduled",
+    "startedAt": "2026-11-30T09:59:19+09:00",
+    "metricsFrom": "2026-11-30T00:58:21.418Z",
+    "transcript": "ab755081-5722-4094-871c-2f11be0eae9b.jsonl",
+    "validationRuns": 7,
+    "finishedAt": "2026-11-30T10:18:54+09:00"
+  },
+  "autoTest": {
+    "passed": true,
+    "testedAt": "2026-11-30T10:18:35+09:00",
+    "version": 3,
+    "checks": [
+      {
+        "name": "容量が上限以内",
+        "ok": true,
+        "detail": "40.3KB / 200KB",
+        "nameEn": "Size within limit"
+      },
+      {
+        "name": "外部リソース・通信を使っていない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "No external resources or network calls"
+      },
+      {
+        "name": "共有ライブラリ以外のファイルを読み込んでいない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Loads no files except the shared library shelf"
+      },
+      {
+        "name": "alert/confirm/prompt/window.open を使っていない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "No alert/confirm/prompt/window.open"
+      },
+      {
+        "name": "Pointer Events でタッチ操作に対応している",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Touch input via Pointer Events"
+      },
+      {
+        "name": "長押しで文字選択・メニューが出ない指定がある",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Blocks text selection and menus on long press"
+      },
+      {
+        "name": "touch-action を指定している",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Sets touch-action"
+      },
+      {
+        "name": "日本語/英語で表示が切り替わる",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Display switches between Japanese and English"
+      },
+      {
+        "name": "Android: 描画されている",
+        "ok": true,
+        "detail": "canvas色数=97",
+        "nameEn": "Android: renders"
+      },
+      {
+        "name": "Android: タッチで開始・操作でき、画面が変化する",
+        "ok": true,
+        "detail": "canvas色数=263",
+        "nameEn": "Android: starts and responds to touch"
+      },
+      {
+        "name": "Android: 画面からはみ出さない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Android: no overflow"
+      },
+      {
+        "name": "iPhone: 描画されている",
+        "ok": true,
+        "detail": "canvas色数=76",
+        "nameEn": "iPhone: renders"
+      },
+      {
+        "name": "iPhone: タッチで開始・操作でき、画面が変化する",
+        "ok": true,
+        "detail": "canvas色数=263",
+        "nameEn": "iPhone: starts and responds to touch"
+      },
+      {
+        "name": "iPhone: 画面からはみ出さない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "iPhone: no overflow"
+      },
+      {
+        "name": "プレイ開始の合図（start）を送っている",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Sends the play \"start\" signal"
+      },
+      {
+        "name": "JavaScript エラーが出ない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "No JavaScript errors"
+      }
+    ],
+    "errors": []
+  },
+  "code": {
+    "bytes": 41220,
+    "lines": 855
+  },
+  "sound": {
+    "uses": true,
+    "idleHeard": 0,
+    "idleStarts": 0
+  },
+  "libraries": [],
+  "aiReview": {
+    "reviewer": {
+      "name": "Claude Opus 5.5",
+      "vendor": "Anthropic",
+      "model": "claude-opus-5-5"
+    },
+    "stars": 3,
+    "works": "ok",
+    "worst": "どの階も同じ見た目の盤面で、横線を足すと道がどう変わるかは結局ためして光る道を見るしかなく、数階進むと『なぞって予告を見て、良さそうな所で離す』作業に近くなる。ぬしの階のように、どう引いても望む道が作れない盤もある。",
+    "comment": "地下2階で、さけられない4の魔物のすぐ下に1本だけ横線を足すと、元からある線を次々につたって剣を2本拾い、左端の階段にぴたりと着いた場面は『見えた！』という気持ちよさがあった。地下5階では王冠のぬし14が階段の前にいて、♥を7払って階段か、とげで3払って逃げるかを迷えた。木の盾が5の魔物をふせぐのが予告の盾マークで分かるなど、宝の効果が道の読みに直接効くのも良い。一方で、盤の見た目の変化が少なく、長く遊ぶと単調さが出る。",
+    "similar": [
+      {
+        "title": "Amidakuji Knight",
+        "url": "https://toucharcade.com/2016/05/12/amidakuji-knight-review/",
+        "similarity": "高",
+        "note": "あみだくじの道を騎士が進み、敵や宝に出会うスマホゲーム。あみだくじで勇者の道を決める点が同じ。本作は横線を自分で足して道を組み、予告を見ながら剣→魔物→階段の順を組み立てるパズル型ローグライクで、階ごとの宝で育てる点が違う。",
+        "note_en": "A mobile game where a knight travels an amidakuji and meets enemies and treasure; same core of routing a hero through a ladder lottery. This game is a puzzle roguelike where you add rungs yourself, read a live forecast to order swords, monsters and stairs, and build up with relics each floor."
+      },
+      {
+        "title": "あみだくじ（Ghost Leg）",
+        "url": "https://handwiki.org/wiki/Ghost_Leg",
+        "similarity": "中",
+        "note": "縦線と横線でくじを引く伝統的な遊び。横線を足すと行き先が入れかわる規則をそのまま使った。",
+        "note_en": "The traditional ladder lottery. The rule that adding a rung swaps destinations is used as-is."
+      }
+    ],
+    "research": "WebSearch で amidakuji ladder puzzle roguelike を検索し、あみだくじの規則の解説と、あみだくじを使ったスマホゲーム Amidakuji Knight のレビュー記事を確認した（中身は遊んでいない）。",
+    "i18n": {
+      "en": {
+        "worst": "Every floor looks alike, and since you mostly find routes by sliding and watching the glow, after a few floors it can feel like trial-and-error scanning. Some boards (like a boss floor) simply have no route to what you want.",
+        "comment": "On B2, one rung right under an unavoidable 4 rode the printed rungs through two swords and landed exactly on the far-left stairs, a real 'I see it!' moment. On B5 a crowned boss (14) guarded the stairs, and I had to choose between paying 7♥ for the stairs or 3♥ on the spikes. Relics feed straight into route reading, e.g. the shield icon showing which hit it will block. On the other hand the boards look alike and it gets monotonous over a long run.",
+        "research": "Searched the web for amidakuji ladder puzzle roguelike; found an explanation of the Ghost Leg rules and a review of the mobile game Amidakuji Knight (not played)."
+      }
+    },
+    "method": "スマホ縦画面で 23 手プレイ（時間を止めて1手ずつ操作）",
+    "methodEn": "Played 23 moves on a portrait phone screen (time frozen between moves)",
+    "playLog": [
+      {
+        "step": 1,
+        "action": "wait 800ms",
+        "note": "タイトル画面。遊び方は3行",
+        "noteEn": "Title screen, 3 lines of how-to",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          }
+        ]
+      },
+      {
+        "step": 2,
+        "action": "tap(0.50,0.50) 120ms → wait 1200ms",
+        "note": "地下1階。光る道が今の勇者の道。下の とげに -3♥ と出ている",
+        "noteEn": "B1. The glowing route is the current path; the spike tile shows -3♥",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 3,
+        "action": "path(0.79,0.33→0.79,0.37→0.79,0.41) 700ms",
+        "note": "右のすきまをなぞる。道が右の列へ切りかわり、?箱も魔物もよけられた",
+        "noteEn": "Slide the right gap: the route switches right, dodging the ? box and monsters",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 4,
+        "action": "tap(0.79,0.65) 120ms",
+        "note": "下にもう1本。ハートを拾って階段へ。予想は♥10→10",
+        "noteEn": "One more low: heart and stairs. Forecast ♥10→10",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 5,
+        "action": "tap(0.50,0.88) 120ms → wait 1500ms",
+        "note": "すすむ。一段ごとに音が上がっていく",
+        "noteEn": "GO; notes rise with each step",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 6,
+        "action": "wait 4200ms",
+        "note": "階段に着いて宝えらび",
+        "noteEn": "Stairs reached; pick a relic",
+        "image": "ai-play/step-06.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "end",
+            "score": 6
+          }
+        ]
+      },
+      {
+        "step": 7,
+        "action": "tap(0.50,0.38) 120ms → wait 1200ms",
+        "note": "1枚目の宝をえらんで地下2階へ",
+        "noteEn": "Pick the first relic, on to B2",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "end",
+            "score": 6
+          }
+        ]
+      },
+      {
+        "step": 8,
+        "action": "tap(0.79,0.29) 120ms",
+        "note": "右上の4の魔物はさけられない。そのすぐ下で左へ渡すと、元の線をつたって剣を拾い、左の階段まで行けた",
+        "noteEn": "Can't dodge the 4 at top right, but a rung just below it rides the printed rungs to a sword and the left stairs",
+        "image": "ai-play/step-08.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "end",
+            "score": 6
+          }
+        ]
+      },
+      {
+        "step": 9,
+        "action": "tap(0.50,0.88) 120ms → wait 1100ms",
+        "note": "すすむ。4の魔物に当たって-3♥",
+        "noteEn": "GO; the 4 hits for -3♥",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "end",
+            "score": 6
+          }
+        ]
+      },
+      {
+        "step": 10,
+        "action": "wait 4500ms",
+        "note": "剣2本を拾って階段へ",
+        "noteEn": "Two swords, then the stairs",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "end",
+            "score": 6
+          },
+          {
+            "agf": "end",
+            "score": 16
+          }
+        ]
+      },
+      {
+        "step": 11,
+        "action": "wait 600ms",
+        "note": "宝えらび",
+        "noteEn": "Relic choice",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "end",
+            "score": 6
+          },
+          {
+            "agf": "end",
+            "score": 16
+          }
+        ]
+      },
+      {
+        "step": 12,
+        "action": "tap(0.50,0.68) 120ms → wait 1200ms",
+        "note": "木の盾をえらぶ。毎階1回ダメージをふせげる",
+        "noteEn": "Pick Wooden Shield: blocks one hit per floor",
+        "image": "ai-play/step-12.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "end",
+            "score": 6
+          },
+          {
+            "agf": "end",
+            "score": 16
+          }
+        ]
+      },
+      {
+        "step": 13,
+        "action": "tap(0.41,0.71) 120ms",
+        "note": "盾が5の魔物をふせぐと予告に出ている。最後だけ左へ渡して階段へ",
+        "noteEn": "The forecast shows the shield blocking the 5. One last rung left onto the stairs",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "end",
+            "score": 6
+          },
+          {
+            "agf": "end",
+            "score": 16
+          }
+        ]
+      },
+      {
+        "step": 14,
+        "action": "tap(0.50,0.88) 120ms → wait 2300ms",
+        "note": "すすむ。盾で5の魔物をはじいた",
+        "noteEn": "GO; the shield bounces the 5",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "end",
+            "score": 6
+          },
+          {
+            "agf": "end",
+            "score": 16
+          }
+        ]
+      },
+      {
+        "step": 15,
+        "action": "wait 4000ms",
+        "note": "階段へ",
+        "noteEn": "To the stairs",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "end",
+            "score": 6
+          },
+          {
+            "agf": "end",
+            "score": 16
+          },
+          {
+            "agf": "end",
+            "score": 33
+          }
+        ]
+      },
+      {
+        "step": 16,
+        "action": "wait 600ms → tap(0.50,0.54) 120ms → wait 1200ms",
+        "note": "真ん中の宝をえらんで地下4階",
+        "noteEn": "Middle relic, on to B4",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "end",
+            "score": 6
+          },
+          {
+            "agf": "end",
+            "score": 16
+          },
+          {
+            "agf": "end",
+            "score": 33
+          }
+        ]
+      },
+      {
+        "step": 17,
+        "action": "tap(0.41,0.71) 120ms",
+        "note": "最後に右へ渡して階段へ。剣を拾ったあとなので5の魔物も✓",
+        "noteEn": "Last rung right onto the stairs; after the sword the 5 is safe",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "end",
+            "score": 6
+          },
+          {
+            "agf": "end",
+            "score": 16
+          },
+          {
+            "agf": "end",
+            "score": 33
+          }
+        ]
+      },
+      {
+        "step": 18,
+        "action": "tap(0.50,0.88) 120ms → wait 6500ms",
+        "note": "すすむ",
+        "noteEn": "GO",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "end",
+            "score": 6
+          },
+          {
+            "agf": "end",
+            "score": 16
+          },
+          {
+            "agf": "end",
+            "score": 33
+          },
+          {
+            "agf": "end",
+            "score": 47
+          }
+        ]
+      },
+      {
+        "step": 19,
+        "action": "wait 600ms → tap(0.50,0.38) 120ms → wait 1200ms",
+        "note": "1枚目の宝をえらんで地下5階（ぬしの階）",
+        "noteEn": "First relic, on to B5 (boss floor)",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "end",
+            "score": 6
+          },
+          {
+            "agf": "end",
+            "score": 16
+          },
+          {
+            "agf": "end",
+            "score": 33
+          },
+          {
+            "agf": "end",
+            "score": 47
+          }
+        ]
+      },
+      {
+        "step": 20,
+        "action": "tap(0.59,0.53) 120ms",
+        "note": "ぬしに挑む道をさがす。まず真ん中へ渡す",
+        "noteEn": "Looking for a route to the boss; first cross to the middle",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "end",
+            "score": 6
+          },
+          {
+            "agf": "end",
+            "score": 16
+          },
+          {
+            "agf": "end",
+            "score": 33
+          },
+          {
+            "agf": "end",
+            "score": 47
+          }
+        ]
+      },
+      {
+        "step": 21,
+        "action": "tap(0.41,0.59) 120ms",
+        "note": "もう1本で階段の列へ。ぬし14に⚔7、-7♥の予告",
+        "noteEn": "Another rung to the stairs column. Boss 14 vs ⚔7: forecast -7♥",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "end",
+            "score": 6
+          },
+          {
+            "agf": "end",
+            "score": 16
+          },
+          {
+            "agf": "end",
+            "score": 33
+          },
+          {
+            "agf": "end",
+            "score": 47
+          }
+        ]
+      },
+      {
+        "step": 22,
+        "action": "tap(0.59,0.53) 120ms",
+        "note": "ぬしへの道が見つからない。引いた線をタップして取り消し、コインを拾ってとげで逃げる",
+        "noteEn": "No route to the boss. Tap my rung to take it back; grab coins and accept the spikes",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "end",
+            "score": 6
+          },
+          {
+            "agf": "end",
+            "score": 16
+          },
+          {
+            "agf": "end",
+            "score": 33
+          },
+          {
+            "agf": "end",
+            "score": 47
+          }
+        ]
+      },
+      {
+        "step": 23,
+        "action": "tap(0.50,0.88) 120ms → wait 7000ms",
+        "note": "すすむ。とげで-3♥",
+        "noteEn": "GO; -3♥ on the spikes",
+        "image": "ai-play/step-23.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "end",
+            "score": 6
+          },
+          {
+            "agf": "end",
+            "score": 16
+          },
+          {
+            "agf": "end",
+            "score": 33
+          },
+          {
+            "agf": "end",
+            "score": 47
+          },
+          {
+            "agf": "end",
+            "score": 54
+          }
+        ]
+      }
+    ],
+    "reviewedAt": "2026-11-30T10:18:54+09:00"
+  },
+  "publishedAt": "2026-11-30T10:18:54+09:00",
+  "metrics": {
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "thinkingTokens": 24699,
+    "outputTokens": 56509,
+    "contextTokens": 19291839,
+    "turns": 94,
+    "toolCalls": 106,
+    "webSearches": 0,
+    "minutes": 20.6,
+    "from": "2026-11-30T00:58:21.418Z",
+    "to": "2026-11-30T01:18:54.445Z",
+    "method": "Claude Code のセッション記録から集計（企画開始〜自己採点完了）",
+    "methodEn": "Summed from the Claude Code session log (from planning to finishing the self-review)",
+    "recordedAt": "2026-11-30T10:18:54+09:00",
+    "validationRuns": 7,
+    "codeKB": 40.3
+  }
+}
