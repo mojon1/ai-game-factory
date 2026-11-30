@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>すぽーん！やさい抜き</title>
+<style>
+html, body, canvas, * { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+html, body { overscroll-behavior: none; margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #8fd0f0; }
+canvas { display: block; width: 100vw; height: 100dvh; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(() => {
+'use strict';
+for (const t of ['contextmenu', 'selectstart', 'gesturestart']) addEventListener(t, (e) => e.preventDefault(), { passive: false });
+const signal = (type, data = {}) => { try { parent.postMessage({ agf: type, ...data }, '*'); } catch (e) {} };
+const LANG = new URLSearchParams(location.search).get('lang') || (/^ja/i.test(navigator.language) ? 'ja' : 'en');
+const T = {
+  ja: {
+    title: 'すぽーん！やさい抜き',
+    how1: '葉っぱをつかんで、上へ引っぱる',
+    how2: 'かたい時は 左右にゆさぶって 土をゆるめる',
+    how3: '強く引きすぎると 葉っぱがちぎれる！',
+    tap: 'タップでスタート',
+    hint: '葉っぱを上へ引っぱろう。かたい時は左右にゆさぶる',
+    left: 'のこり',
+    best: 'ベスト',
+    end: 'しゅうかく おわり！',
+    newBest: 'ベスト更新！',
+    again: 'タップでもう一度',
+    torn: 'ぶちっ！',
+    pop: 'すぽーん！',
+    tight: 'かたい！ゆさぶれ',
+    tilt: 'ななめに引こう',
+    pieces: '本',
+    lost: 'ちぎれた',
+    names: { kabu: 'かぶ', ninjin: 'にんじん', daikon: 'だいこん', imo: 'さつまいも', magari: 'まがりにんじん', obake: 'おばけだいこん' },
+    clay: 'ねん土',
+    last: 'あと10秒！',
+    clean: 'きれい！',
+    loose: 'ゆるみ',
+    snap: 'ポキッ！',
+    snapTip: 'ゆさぶりすぎ！',
+    broken: 'おれた',
+  },
+  en: {
+    title: 'Pop! Veggie Pull',
+    how1: 'Grab the leaves and pull up',
+    how2: 'Stuck? Wiggle left and right to loosen the soil',
+    how3: 'Pull too hard and the leaves tear!',
+    tap: 'Tap to start',
+    hint: 'Pull the leaves up. Stuck? Wiggle side to side',
+    left: 'Time',
+    best: 'Best',
+    end: 'Harvest over!',
+    newBest: 'New best!',
+    again: 'Tap to play again',
+    torn: 'Snap!',
+    pop: 'POP!',
+    tight: 'Stuck! Wiggle!',
+    tilt: 'Pull at an angle',
+    pieces: '',
+    lost: 'torn',
+    names: { kabu: 'Turnip', ninjin: 'Carrot', daikon: 'Daikon', imo: 'Sweet potato', magari: 'Bent carrot', obake: 'Giant daikon' },
+    clay: 'Clay',
+    last: '10 seconds!',
+    clean: 'Clean!',
+    loose: 'Loose',
+    snap: 'Crack!',
+    snapTip: 'Too much wiggling!',
+    broken: 'snapped',
+  },
+}[LANG === 'ja' ? 'ja' : 'en'];
+const FONT = 'system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif';
+
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+let W = 360, H = 640, DPR = 1, U = 1, GY = 256, CX = 180;
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = Math.max(1, window.innerWidth || 360);
+  H = Math.max(1, window.innerHeight || 640);
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  U = Math.min(W / 360, H / 640);
+  if (!(U > 0)) U = 1;
+  GY = Math.round(H * 0.45);
+  CX = W * 0.5;
+  buildSoil();
+}
+addEventListener('resize', resize);
+
+// ---------- 乱数 ----------
+let seed = (Math.random() * 1e9) | 0;
+const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+const rr = (a, b) => a + (b - a) * rnd();
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+
+// ---------- 土の断面 ----------
+let soilCv = null;
+function buildSoil() {
+  soilCv = document.createElement('canvas');
+  const w = Math.max(1, Math.round(W * DPR)), h = Math.max(1, Math.round((H - GY) * DPR));
+  soilCv.width = w; soilCv.height = h;
+  const g = soilCv.getContext('2d');
+  g.scale(DPR, DPR);
+  const hh = H - GY;
+  const grd = g.createLinearGradient(0, 0, 0, hh);
+  grd.addColorStop(0, '#8a5a36'); grd.addColorStop(0.25, '#7a4c2c'); grd.addColorStop(1, '#4e2f1b');
+  g.fillStyle = grd; g.fillRect(0, 0, W, hh);
+  let s = 12345;
+  const r = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
+  // 層のすじ
+  for (let i = 0; i < 5; i++) {
+    const y = hh * (0.2 + i * 0.17);
+    g.strokeStyle = 'rgba(0,0,0,0.08)'; g.lineWidth = 3 * U;
+    g.beginPath();
+    for (let x = -10; x <= W + 10; x += 20) g.lineTo(x, y + Math.sin(x * 0.02 + i * 2) * 5 * U);
+    g.stroke();
+  }
+  // 小石・つぶ（左右がつながるように）
+  for (let i = 0; i < 220; i++) {
+    const x = r() * W, y = r() * hh, rad = (0.8 + r() * 2.2) * U;
+    g.fillStyle = r() < 0.5 ? 'rgba(255,230,200,0.10)' : 'rgba(0,0,0,0.14)';
+    for (const dx of [0, W, -W]) { g.beginPath(); g.arc(x + dx, y, rad, 0, 7); g.fill(); }
+  }
+  for (let i = 0; i < 16; i++) {
+    const x = r() * W, y = hh * (0.3 + r() * 0.7), rx = (5 + r() * 9) * U, ry = rx * (0.6 + r() * 0.3);
+    for (const dx of [0, W, -W]) {
+      g.fillStyle = '#9b8b7a'; g.beginPath(); g.ellipse(x + dx, y, rx, ry, r() * 3, 0, 7); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.18)'; g.beginPath(); g.ellipse(x + dx - rx * 0.25, y - ry * 0.3, rx * 0.4, ry * 0.3, 0, 0, 7); g.fill();
+    }
+  }
+}
+
+// ---------- 音 ----------
+let AC = null, master = null, creakOsc = null, creakGain = null, creakFilt = null, rumbleGain = null, rumbleFilt = null;
+function initAudio() {
+  try {
+    if (!AC) {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      master = AC.createGain(); master.gain.value = 0.55; master.connect(AC.destination);
+      // きしみ（引っぱりの張り）
+      creakOsc = AC.createOscillator(); creakOsc.type = 'sawtooth'; creakOsc.frequency.value = 110;
+      const lfo = AC.createOscillator(); lfo.frequency.value = 23; const lg = AC.createGain(); lg.gain.value = 18; lfo.connect(lg); lg.connect(creakOsc.frequency); lfo.start();
+      creakFilt = AC.createBiquadFilter(); creakFilt.type = 'bandpass'; creakFilt.frequency.value = 600; creakFilt.Q.value = 4;
+      creakGain = AC.createGain(); creakGain.gain.value = 0;
+      creakOsc.connect(creakFilt); creakFilt.connect(creakGain); creakGain.connect(master); creakOsc.start();
+      // 土のごろごろ
+      const nb = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate); const d = nb.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      const ns = AC.createBufferSource(); ns.buffer = nb; ns.loop = true;
+      rumbleFilt = AC.createBiquadFilter(); rumbleFilt.type = 'lowpass'; rumbleFilt.frequency.value = 300;
+      rumbleGain = AC.createGain(); rumbleGain.gain.value = 0;
+      ns.connect(rumbleFilt); rumbleFilt.connect(rumbleGain); rumbleGain.connect(master); ns.start();
+      noiseBuf = nb;
+    }
+    if (AC.state !== 'running') AC.resume();
+  } catch (e) {}
+}
+let noiseBuf = null;
+function tone(f0, f1, dur, type = 'sine', vol = 0.3, delay = 0) {
+  if (!AC) return;
+  try {
+    const t = AC.currentTime + delay;
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05);
+  } catch (e) {}
+}
+function noise(dur, freq, vol = 0.3, type = 'bandpass', delay = 0) {
+  if (!AC || !noiseBuf) return;
+  try {
+    const t = AC.currentTime + delay;
+    const s = AC.createBufferSource(); s.buffer = noiseBuf;
+    const f = AC.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = 1.2;
+    const g = AC.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(master); s.start(t, Math.random()); s.stop(t + dur + 0.05);
+  } catch (e) {}
+}
+const sPop = (big) => { tone(big ? 220 : 330, big ? 880 : 1300, 0.18, 'sine', 0.4); noise(0.12, 900, 0.25); tone(big ? 520 : 780, big ? 1040 : 1560, 0.12, 'triangle', 0.15, 0.12); };
+const sTear = () => { noise(0.18, 2500, 0.45, 'highpass'); tone(160, 60, 0.25, 'square', 0.12); };
+const sScrape = (v) => noise(0.08, 500 + Math.random() * 300, 0.06 + v * 0.1);
+const sPotato = (i) => { tone(400 + i * 90, 600 + i * 120, 0.09, 'triangle', 0.22); noise(0.06, 700, 0.12); };
+const sCoin = (n) => { for (let i = 0; i < n; i++) tone(988 + i * 200, 1318 + i * 200, 0.12, 'square', 0.05, 0.05 + i * 0.07); };
+const sTick = () => tone(1800, 1700, 0.04, 'square', 0.06);
+const sBird = () => { const b = 2400 + Math.random() * 800; tone(b, b * 1.25, 0.07, 'sine', 0.04); tone(b * 1.1, b * 0.9, 0.08, 'sine', 0.035, 0.1); };
+
+// ---------- 野菜の種類 ----------
+// D: 抜けきるまでの長さ, G: 土のにぎる力, S: 葉の強さ, wr: ゆさぶりの効き, top: 肩が地面からどれだけ下か
+const KINDS = {
+  kabu:   { G: 0.32, S: 1.00, wr: 1.3, D: 34,  top: -14, leaf: 58, kg: [0.35, 0.55] },
+  ninjin: { G: 0.95, S: 0.82, wr: 0.8, D: 52, top: -4,  leaf: 64, kg: [0.30, 0.45], brit: 0.5 },
+  daikon: { G: 1.75, S: 1.12, wr: 1.0, D: 70, top: -22, leaf: 78, kg: [1.1, 1.6] },
+  imo:    { G: 0.45, S: 1.30, wr: 0.7, D: 80, top: 0,   leaf: 50, kg: [0.25, 0.4] },
+  magari: { G: 0.80, S: 0.90, wr: 0.8, D: 56, top: -4,  leaf: 64, kg: [0.45, 0.6], brit: 0.42 },
+  obake:  { G: 2.40, S: 1.45, wr: 0.9, D: 72, top: -30, leaf: 96, kg: [4.2, 5.4] },
+};
+function pickKind(i, t) {
+  const fixed = ['kabu', 'ninjin', 'kabu', 'daikon', 'imo'];
+  if (i < fixed.length) return fixed[i];
+  const w = [['kabu', 1], ['ninjin', 2], ['daikon', 2], ['imo', 2], ['magari', 1.6]];
+  if (t > 25 && obakeCount < 1) w.push(['obake', 1.2]);
+  else if (t > 40 && obakeCount < 2) w.push(['obake', 0.5]);
+  let tot = 0; for (const x of w) tot += x[1];
+  let r = rnd() * tot;
+  for (const x of w) { r -= x[1]; if (r <= 0) return x[0]; }
+  return 'ninjin';
+}
+function makeCrop(kind, i) {
+  const K = KINDS[kind];
+  const c = {
+    kind, K, dist: 0, L: 0, tear: 0, torn: false, out: false, a: 0, sway: 0, swayV: 0,
+    kg: rr(K.kg[0], K.kg[1]), clay: false, potatoes: null, stone: null, wig: 0, maxQ: 0,
+    G: K.G, S: K.S, wr: K.wr,
+  };
+  if (kind === 'magari') { c.a = (rnd() < 0.5 ? -1 : 1) * rr(0.42, 0.6); }
+  if (kind === 'imo') {
+    const n = 3 + ((rnd() * 3) | 0);
+    c.potatoes = [];
+    for (let k = 0; k < n; k++) {
+      const side = k % 2 === 0 ? -1 : 1;
+      c.potatoes.push({ x: side * rr(18, 70), y: 50 + k * (95 / n) + rr(0, 18), rx: rr(17, 23), ry: rr(11, 14), rot: rr(-0.6, 0.6), up: false, kg: rr(K.kg[0], K.kg[1]) });
+    }
+    c.kg = 0; c.maxPy = Math.max(...c.potatoes.map((p) => p.y));
+  }
+  if (i >= 6 && kind !== 'obake' && rnd() < 0.3) { c.clay = true; c.wr *= 0.55; c.G *= 1.12; }
+  return c;
+}
+
+// ---------- 状態 ----------
+const GAME_T = 60;
+let state = 'title';
+let best = 0, newBest = false;
+let crop = null, cropIdx = 0, slideIn = 0, nextTimer = 0, obakeCount = 0;
+let score = 0, tLeft = GAME_T, tPlay = 0, endAt = 0;
+let basket = [], flyers = [], parts = [], texts = [], holes = [];
+let counts = {}, lostCount = 0, combo = 0, brokenCount = 0;
+let hintT = 0, lastTick = -1, birdT = 3;
+let grab = null; // {id, x, y, lastX}
+let tension = 0, moveV = 0, tipT = 0, tipMsg = '';
+let endShownAt = 0, scrollX = 0;
+
+// セーブ
+addEventListener('message', (e) => { if (e.data && e.data.agf === 'loaded' && e.data.data && typeof e.data.data.best === 'number') best = e.data.data.best; });
+try { parent.postMessage({ agf: 'load' }, '*'); } catch (e) {}
+
+function startGame() {
+  state = 'play'; signal('start');
+  score = 0; tLeft = GAME_T; tPlay = 0; cropIdx = 0; obakeCount = 0; basket = []; flyers = []; parts = []; texts = []; holes = [];
+  counts = {}; lostCount = 0; combo = 0; brokenCount = 0; hintT = 4.5; lastTick = -1; newBest = false; grab = null; scrollX = 0;
+  spawnCrop();
+}
+function spawnCrop() {
+  const k = pickKind(cropIdx, tPlay);
+  if (k === 'obake') obakeCount++;
+  crop = makeCrop(k, cropIdx); cropIdx++;
+  slideIn = 1; nextTimer = 0;
+}
+function endGame() {
+  state = 'end'; endShownAt = performance.now();
+  grab = null;
+  const sc = Math.round(score * 10) / 10;
+  if (sc > best) { best = sc; newBest = true; try { parent.postMessage({ agf: 'save', data: { best } }, '*'); } catch (e) {} }
+  signal('end', { score: Math.round(score * 10) });
+  tone(523, 523, 0.15, 'triangle', 0.2); tone(659, 659, 0.15, 'triangle', 0.2, 0.15); tone(784, 784, 0.3, 'triangle', 0.2, 0.3);
+}
+
+// ---------- 座標 ----------
+function cropBase(c) { // 抜け始め前の肩の位置（世界座標）
+  return { x: CX + slideIn * W * 0.9, y: GY + c.K.top * U };
+}
+function cropAxis(c) { return { x: Math.sin(c.a), y: -Math.cos(c.a) }; } // 抜ける向き（上向き）
+function cropTop(c) {
+  const b = cropBase(c), e = cropAxis(c);
+  return { x: b.x + e.x * c.dist * U, y: b.y + e.y * c.dist * U };
+}
+
+// ---------- 入力 ----------
+function ptr(e) { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+cv.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  initAudio();
+  const p = ptr(e);
+  if (state === 'title') { startGame(); return; }
+  if (state === 'end') { if (performance.now() - endShownAt > 700) startGame(); return; }
+  if (state === 'play' && !grab) {
+    grab = { id: e.pointerId, x: p.x, y: p.y, lastX: p.x };
+    try { cv.setPointerCapture(e.pointerId); } catch (er) {}
+    noise(0.05, 1500, 0.08);
+  }
+}, { passive: false });
+cv.addEventListener('pointermove', (e) => {
+  if (!grab || e.pointerId !== grab.id) return;
+  const p = ptr(e); grab.x = p.x; grab.y = p.y;
+}, { passive: false });
+const release = (e) => { if (grab && e.pointerId === grab.id) grab = null; };
+cv.addEventListener('pointerup', release);
+cv.addEventListener('pointercancel', release);
+
+// ---------- 更新 ----------
+function addParts(x, y, n, col, sp = 1) {
+  for (let i = 0; i < n; i++) parts.push({ x, y, vx: rr(-120, 120) * U * sp, vy: rr(-260, -60) * U * sp, life: rr(0.5, 1.0), r: rr(1.5, 4) * U, col: col || (rnd() < 0.5 ? '#6b4426' : '#946238') });
+}
+function addText(x, y, s, col, size = 22) { texts.push({ x, y, s, col, size, life: 1.1 }); }
+
+function update(dt) {
+  if (state !== 'play') { updateFx(dt); return; }
+  tPlay += dt; tLeft -= dt;
+  if (hintT > 0) hintT -= dt;
+  birdT -= dt; if (birdT < 0) { birdT = rr(4, 9); sBird(); }
+  const sec = Math.ceil(tLeft);
+  if (tLeft <= 10 && sec !== lastTick && sec >= 1) { lastTick = sec; sTick(); if (sec === 10) addText(W / 2, H * 0.16, T.last, '#ff5a3c', 22); }
+  if (tLeft <= 0) { tLeft = 0; endGame(); return; }
+
+  if (slideIn > 0) { slideIn = Math.max(0, slideIn - dt * 3.2); scrollX += dt * 3.2 * W * 0.9; if (grab) grab.lastX = grab.x; }
+  const c = crop;
+  tension = 0; moveV = 0;
+  if (c && !c.torn && !c.out && slideIn === 0) {
+    const K = c.K;
+    if (grab) {
+      // ゆさぶり
+      const dx = grab.x - grab.lastX; grab.lastX = grab.x;
+      if (c.dist < K.D * 0.92) {
+        const gain = Math.abs(dx) / W * 1.0 * c.wr * (1 - c.L);
+        c.L = Math.min(0.95, c.L + gain);
+        if (K.brit && c.L >= K.brit) { snapCrop(c); return; }
+        if (K.brit) { const lv = Math.floor((c.L - K.brit * 0.55) / (K.brit * 0.45) * 3); if (lv > (c.crackLv || 0)) { c.crackLv = lv; tone(2600 + lv * 300, 1800, 0.05, 'square', 0.1); noise(0.04, 4000, 0.15, 'highpass'); } }
+        c.wig += Math.abs(dx);
+        if (c.wig > 26 * U) { c.wig = 0; sScrape(c.L); const tp = cropTop(c); addParts(tp.x + rr(-20, 20) * U, GY, 2, null, 0.5); }
+      }
+      // 引く力
+      const tp = cropTop(c);
+      const sx = grab.x - tp.x, sy = grab.y - tp.y;
+      const len = Math.hypot(sx, sy) || 1;
+      const rest = Math.min(K.leaf * 0.6, 42) * U;
+      const f = Math.max(0, len - rest) / (H * 0.11);
+      const e = cropAxis(c);
+      const dot = (sx * e.x + sy * e.y) / len;
+      const along = f * Math.max(0, dot);
+      const offPen = 1 + 2.6 * (1 - Math.max(0, dot));
+      const prog = c.dist / K.D;
+      let grip = c.G * (1 - 0.78 * c.L) * (1 - 0.6 * prog) * offPen;
+      if (c.potatoes) { let n = 0; for (const pt of c.potatoes) if (!pt.up) n++; grip += n * 0.2 * (1 - 0.7 * c.L); }
+      tension = f / c.S;
+      c.maxQ = Math.max(c.maxQ, tension);
+      if (along > grip) {
+        const v = (along - grip) * 900;
+        c.vel = Math.max(c.vel || 0, v);
+        c.dist += v * dt; moveV = v;
+        if (rnd() < dt * 20) addParts(tp.x + rr(-14, 14) * U, GY, 1);
+      }
+      // 葉がちぎれる
+      if (f > c.S) c.tear += dt * (f - c.S) / c.S * 7 + dt * 0.6;
+      else c.tear = Math.max(0, c.tear - dt * 0.9);
+      if (c.tear >= 1) { tearCrop(c); }
+      // ヒント表示
+      if (!c.torn) {
+        if (tension > 0.75 && moveV < 1) {
+          tipT += dt;
+          if (tipT > 0.5) tipMsg = (dot < 0.9 && c.a !== 0) ? T.tilt : T.tight;
+        } else { tipT = Math.max(0, tipT - dt * 2); if (tipT === 0) tipMsg = ''; }
+      }
+      // 揺れ
+      if (grab) c.sway += ((grab.x - tp.x) / W * 0.5 - c.sway) * Math.min(1, dt * 10);
+    } else {
+      // 手を離しても、勢いがあれば少し抜け続ける
+      if (c.vel > 1) { c.dist += c.vel * dt; moveV = c.vel; }
+      c.tear = Math.max(0, c.tear - dt * 0.9);
+      c.sway += (0 - c.sway) * Math.min(1, dt * 6);
+      tipT = 0; tipMsg = '';
+    }
+    // さつまいもの芋が出る
+    if (c.potatoes) {
+      c.potatoes.forEach((pt, k) => {
+        if (!pt.up && c.dist >= K.D * 0.95 * pt.y / c.maxPy) { pt.up = true; pt.t = 0; pt.hx = clamp(pt.x * 0.6, -40, 40); pt.hy = 14 + k * 7; const tp = cropTop(c); sPotato(k); addParts(tp.x + pt.x * U, GY, 8); c.kg += pt.kg; addText(tp.x + pt.x * U, GY - 30 * U, 'ぽこっ', '#fff', 16); }
+      });
+    }
+    c.vel = (c.vel || 0) * Math.max(0, 1 - dt * 7);
+    if (c.dist >= K.D * 0.8) popOut(c);
+  } else if (c && (c.torn || c.out)) {
+    if (grab) grab.lastX = grab.x;
+    nextTimer -= dt;
+    if (nextTimer <= 0) { spawnCrop(); }
+  }
+  updateFx(dt);
+  // 音
+  if (AC && creakGain) {
+    const t = AC.currentTime;
+    const q = state === 'play' ? tension : 0;
+    creakGain.gain.setTargetAtTime(q > 0.25 ? Math.min(0.22, (q - 0.25) * 0.22) : 0, t, 0.03);
+    creakOsc.frequency.setTargetAtTime(90 + q * 260, t, 0.03);
+    creakFilt.frequency.setTargetAtTime(400 + q * 1600, t, 0.03);
+    rumbleGain.gain.setTargetAtTime(Math.min(0.35, moveV / 600), t, 0.04);
+  }
+}
+function snapCrop(c) {
+  c.snapped = true; c.kg *= 0.4; c.maxQ = 9;
+  const tp = cropTop(c);
+  noise(0.12, 3000, 0.4, 'highpass'); tone(900, 300, 0.12, 'square', 0.12);
+  addText(tp.x, tp.y + 60 * U, T.snap, '#ffb347', 30);
+  addText(W / 2, H * 0.9, T.snapTip, '#ffe066', 18);
+  brokenCount++;
+  popOut(c);
+}
+function tearCrop(c) {
+  c.torn = true; grab = null; nextTimer = 0.9;
+  lostCount++; combo = 0;
+  const tp = cropTop(c);
+  sTear();
+  if (c.potatoes && c.kg > 0) { const kg = Math.round(c.kg * 100) / 100; score += kg; addText(tp.x, GY - 40 * U, '+' + kg.toFixed(1) + 'kg', '#ffffff', 20); }
+  for (let i = 0; i < 8; i++) parts.push({ x: tp.x, y: tp.y - 20 * U, vx: rr(-200, 200) * U, vy: rr(-380, -120) * U, life: 1.1, r: rr(3, 6) * U, col: '#4caf3a', leaf: true, rot: rr(0, 6) });
+  addText(tp.x, tp.y - 70 * U, T.torn, '#ff5a3c', 30);
+  if (navigator.vibrate) try { navigator.vibrate(40); } catch (e) {}
+}
+function popOut(c) {
+  c.out = true; grab = null; nextTimer = 0.55;
+  const tp = cropTop(c);
+  const big = c.kind === 'obake' || c.kind === 'daikon';
+  sPop(big); sCoin(big ? 3 : 2);
+  addParts(tp.x, GY, big ? 30 : 18, null, 1.4);
+  let kg = c.kg;
+  const clean = c.maxQ < 1;
+  if (clean) {
+    combo++;
+    const m = 1.2 + 0.05 * Math.min(combo - 1, 6);
+    kg *= m;
+    addText(tp.x, GY - 150 * U, T.clean + ' ×' + m.toFixed(2), '#9ff0ff', 22);
+    tone(1046, 1568, 0.18, 'sine', 0.12, 0.2);
+  } else combo = 0;
+  kg = Math.round(kg * 100) / 100;
+  score += kg;
+  if (!c.snapped) counts[c.kind] = (counts[c.kind] || 0) + 1;
+  if (!c.snapped) addText(tp.x, GY - 110 * U, T.pop, '#fff7c2', big ? 40 : 32);
+  addText(tp.x, GY - 70 * U, '+' + kg.toFixed(1) + 'kg', '#ffffff', 24);
+  // 飛んでいく
+  const bx = W * 0.86, by = GY - 6 * U;
+  flyers.push({ c, x: tp.x, y: tp.y, sx: tp.x, sy: tp.y, tx: bx, ty: by, t: 0, rot: c.a + c.sway, dur: 0.75 });
+  holes.push({ x: cropBase(c).x, s: scrollX, life: 3 });
+}
+function updateFx(dt) {
+  for (const p of parts) { p.life -= dt; p.vy += 900 * U * dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.leaf) p.rot += dt * 8; }
+  parts = parts.filter((p) => p.life > 0 && p.y < H + 20);
+  for (const t of texts) { t.life -= dt; t.y -= 30 * U * dt; }
+  texts = texts.filter((t) => t.life > 0);
+  for (const f of flyers) {
+    f.t += dt / f.dur;
+    const t = Math.min(1, f.t);
+    f.x = lerp(f.sx, f.tx, t); f.y = lerp(f.sy, f.ty, t) - Math.sin(t * Math.PI) * 160 * U; f.rot += dt * 9;
+    if (f.t >= 1 && !f.done) { f.done = true; basket.push(f.c.kind); noise(0.1, 400, 0.15); }
+  }
+  flyers = flyers.filter((f) => !f.done);
+  if (crop && crop.potatoes) for (const pt of crop.potatoes) if (pt.up && pt.t < 1) pt.t = Math.min(1, pt.t + dt * 5);
+  for (const h of holes) h.life -= dt;
+  holes = holes.filter((h) => h.life > 0);
+}
+
+// ---------- 描画 ----------
+function leafColor(q) {
+  if (q < 0.6) return '#3f9e32';
+  if (q < 0.85) { const t = (q - 0.6) / 0.25; return mix('#3f9e32', '#c9b52c', t); }
+  const t = clamp((q - 0.85) / 0.3, 0, 1); return mix('#c9b52c', '#e0402a', t);
+}
+function mix(a, b, t) {
+  const pa = [1, 3, 5].map((i) => parseInt(a.substr(i, 2), 16)), pb = [1, 3, 5].map((i) => parseInt(b.substr(i, 2), 16));
+  return 'rgb(' + pa.map((v, i) => Math.round(lerp(v, pb[i], t))).join(',') + ')';
+}
+// 野菜本体（ローカル座標：原点＝肩、+y が根の先）
+function drawBody(c, g) {
+  const k = c.kind;
+  g.lineJoin = 'round';
+  if (k === 'kabu') {
+    g.strokeStyle = '#efe6dc'; g.lineWidth = 2 * U; g.beginPath(); g.moveTo(0, 50 * U); g.quadraticCurveTo(4 * U, 68 * U, -2 * U, 84 * U); g.stroke();
+    const gr = g.createRadialGradient(-8 * U, 14 * U, 4 * U, 0, 24 * U, 32 * U);
+    gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.6, '#f4ecf2'); gr.addColorStop(1, '#d9c6d6');
+    g.fillStyle = gr; g.beginPath(); g.ellipse(0, 24 * U, 30 * U, 27 * U, 0, 0, 7); g.fill();
+    g.fillStyle = 'rgba(170,60,140,0.55)'; g.beginPath(); g.ellipse(0, 10 * U, 26 * U, 12 * U, 0, Math.PI, 0); g.fill();
+  } else if (k === 'ninjin' || k === 'magari') {
+    const L = (k === 'magari' ? 150 : 138) * U * (c.snapped ? 0.5 : 1);
+    const gr = g.createLinearGradient(-14 * U, 0, 14 * U, 0);
+    gr.addColorStop(0, '#e86a12'); gr.addColorStop(0.4, '#ff9a3c'); gr.addColorStop(1, '#d9560c');
+    g.fillStyle = gr; g.beginPath(); g.moveTo(-15 * U, 2 * U); g.quadraticCurveTo(-16 * U, -4 * U, 0, -4 * U); g.quadraticCurveTo(16 * U, -4 * U, 15 * U, 2 * U);
+    g.quadraticCurveTo(10 * U, L * 0.6, 1 * U, L); g.quadraticCurveTo(-8 * U, L * 0.6, -15 * U, 2 * U); g.fill();
+    g.strokeStyle = 'rgba(120,40,0,0.35)'; g.lineWidth = 1.5 * U;
+    for (let i = 1; i < 7; i++) { const y = L * i / 8, w = 14 * U * (1 - y / L) * 0.8; g.beginPath(); g.moveTo(-w, y); g.lineTo(w * 0.3, y + 2 * U); g.stroke(); }
+    if (!c.snapped) { g.strokeStyle = '#f0c9a0'; g.lineWidth = 1 * U; g.beginPath(); g.moveTo(1 * U, L); g.lineTo(2 * U, L + 14 * U); g.stroke(); }
+    else { g.fillStyle = '#ffd9a8'; g.beginPath(); g.ellipse(1 * U, L - 2 * U, 7 * U, 3 * U, 0, 0, 7); g.fill(); }
+    const br = c.K.brit;
+    if (br && !c.snapped && c.L > br * 0.55) {
+      const n = Math.min(4, Math.floor((c.L - br * 0.55) / (br * 0.45) * 4) + 1);
+      g.strokeStyle = 'rgba(70,20,0,0.85)'; g.lineWidth = 1.8 * U;
+      for (let i = 0; i < n; i++) { const y = L * (0.42 + i * 0.06), w = 13 * U * (1 - y / L); g.beginPath(); g.moveTo(-w, y); g.lineTo(-w * 0.3, y + 4 * U); g.lineTo(w * 0.2, y - 2 * U); g.lineTo(w * 0.9, y + 3 * U); g.stroke(); }
+    }
+  } else if (k === 'daikon' || k === 'obake') {
+    const s = k === 'obake' ? 1.45 : 1;
+    const L = 196 * U * (k === 'obake' ? 1.25 : 1), w = 22 * U * s;
+    const gr = g.createLinearGradient(-w, 0, w, 0);
+    gr.addColorStop(0, '#e9e6dc'); gr.addColorStop(0.35, '#ffffff'); gr.addColorStop(1, '#d8d4c8');
+    g.fillStyle = gr; g.beginPath(); g.moveTo(-w, 0); g.quadraticCurveTo(-w, -6 * U, 0, -6 * U); g.quadraticCurveTo(w, -6 * U, w, 0);
+    g.lineTo(w * 0.85, L * 0.8); g.quadraticCurveTo(w * 0.6, L, 0, L); g.quadraticCurveTo(-w * 0.6, L, -w * 0.85, L * 0.8); g.closePath(); g.fill();
+    const gg = g.createLinearGradient(0, 0, 0, 40 * U * s); gg.addColorStop(0, 'rgba(140,190,80,0.75)'); gg.addColorStop(1, 'rgba(140,190,80,0)');
+    g.fillStyle = gg; g.fillRect(-w, -6 * U, w * 2, 40 * U * s);
+    g.strokeStyle = 'rgba(150,140,120,0.5)'; g.lineWidth = 1 * U;
+    for (let i = 0; i < 6; i++) { const y = L * (0.25 + i * 0.11), sd = i % 2 ? 1 : -1; g.beginPath(); g.moveTo(sd * w * 0.86, y); g.lineTo(sd * (w * 0.86 + 8 * U), y + 6 * U); g.stroke(); }
+    g.strokeStyle = '#ddd6c6'; g.beginPath(); g.moveTo(0, L); g.lineTo(2 * U, L + 18 * U); g.stroke();
+    if (k === 'obake') { // かお
+      g.fillStyle = '#3a2a20';
+      g.beginPath(); g.arc(-12 * U, 70 * U, 3.6 * U, 0, 7); g.arc(12 * U, 70 * U, 3.6 * U, 0, 7); g.fill();
+      g.strokeStyle = '#3a2a20'; g.lineWidth = 2.4 * U; g.beginPath();
+      if (c.out || tension < 0.6) g.arc(0, 80 * U, 7 * U, 0.2, Math.PI - 0.2); else { g.moveTo(-6 * U, 86 * U); g.lineTo(6 * U, 86 * U); }
+      g.stroke();
+      g.fillStyle = 'rgba(255,120,120,0.35)'; g.beginPath(); g.arc(-20 * U, 80 * U, 5 * U, 0, 7); g.arc(20 * U, 80 * U, 5 * U, 0, 7); g.fill();
+    }
+  } else if (k === 'imo') {
+    g.strokeStyle = '#7a5a3a'; g.lineWidth = 3 * U; g.beginPath(); g.moveTo(0, -4 * U); g.lineTo(0, 30 * U); g.stroke();
+    const pp = (pt) => {
+      if (!pt.up) return [pt.x, pt.y];
+      const t = pt.t == null ? 1 : pt.t, e = 1 - (1 - t) * (1 - t);
+      return [lerp(pt.x, pt.hx, e), lerp(pt.y, pt.hy, e) - Math.sin(t * Math.PI) * 30];
+    };
+    for (const pt of c.potatoes) {
+      const [x, y] = pp(pt);
+      g.strokeStyle = '#8a6a48'; g.lineWidth = 1.8 * U; g.beginPath(); g.moveTo(0, Math.min(26, y) * U); g.quadraticCurveTo(x * 0.3 * U, Math.min(26, y) * U + (y - Math.min(26, y)) * 0.7 * U, x * U, y * U); g.stroke();
+    }
+    for (const pt of c.potatoes) {
+      const [x, y] = pp(pt);
+      g.save(); g.translate(x * U, y * U); g.rotate(pt.rot);
+      const gr = g.createRadialGradient(-pt.rx * 0.3 * U, -pt.ry * 0.4 * U, 2 * U, 0, 0, pt.rx * U);
+      gr.addColorStop(0, '#d75a86'); gr.addColorStop(1, '#8e2350');
+      g.fillStyle = gr; g.beginPath(); g.ellipse(0, 0, pt.rx * U, pt.ry * U, 0, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(60,0,20,0.3)'; g.lineWidth = 1 * U; g.beginPath(); g.moveTo(-pt.rx * 0.4 * U, -2 * U); g.lineTo(-pt.rx * 0.2 * U, 2 * U); g.moveTo(pt.rx * 0.3 * U, -3 * U); g.lineTo(pt.rx * 0.4 * U, 1 * U); g.stroke();
+      g.restore();
+    }
+  }
+}
+function leafCount(k) { return k === 'imo' ? 4 : k === 'obake' ? 7 : k === 'daikon' ? 6 : k === 'kabu' ? 5 : 5; }
+function drawLeavesFree(c, g, sway, scale = 1) {
+  const n = leafCount(c.kind), L = c.K.leaf * U * scale, feather = c.kind === 'ninjin' || c.kind === 'magari';
+  const now = performance.now() / 1000;
+  for (let i = 0; i < n; i++) {
+    const a = (i - (n - 1) / 2) * 0.28 + Math.sin(now * 1.6 + i) * 0.04 + sway;
+    const ex = Math.sin(a) * L, ey = -Math.cos(a) * L;
+    leafStroke(g, 0, -4 * U, ex * 0.5 + Math.sin(a) * 6 * U, ey * 0.55, ex, ey, '#3f9e32', feather, c.kind === 'imo', 1);
+  }
+}
+function leafStroke(g, x0, y0, cx1, cy1, x1, y1, col, feather, heart, thin) {
+  g.strokeStyle = col; g.lineCap = 'round';
+  g.lineWidth = Math.max(1.5, 4 * U * thin); g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(cx1, cy1, x1, y1); g.stroke();
+  // 葉
+  const N = feather ? 5 : 3;
+  for (let j = 1; j <= N; j++) {
+    const t = 0.35 + j / N * 0.65;
+    const px = (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * cx1 + t * t * x1;
+    const py = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * cy1 + t * t * y1;
+    const tx = 2 * (1 - t) * (cx1 - x0) + 2 * t * (x1 - cx1), ty = 2 * (1 - t) * (cy1 - y0) + 2 * t * (y1 - cy1);
+    const ang = Math.atan2(ty, tx);
+    g.fillStyle = col;
+    if (heart) { g.beginPath(); g.ellipse(px, py, 11 * U * thin + 3, 9 * U, ang, 0, 7); g.fill(); }
+    else if (feather) { for (const s of [-1, 1]) { g.beginPath(); g.ellipse(px + Math.cos(ang + s * 1.2) * 6 * U, py + Math.sin(ang + s * 1.2) * 6 * U, 6 * U, 2.6 * U * thin + 1, ang + s * 0.9, 0, 7); g.fill(); } }
+    else { g.beginPath(); g.ellipse(px, py, 9 * U, 5 * U * thin + 1.5, ang, 0, 7); g.fill(); }
+  }
+}
+
+function drawCrop(c) {
+  const tp = cropTop(c);
+  if (c.clay && !c.out) { const b = cropBase(c); const gr = ctx.createRadialGradient(b.x, GY + 70 * U, 10 * U, b.x, GY + 70 * U, 140 * U); gr.addColorStop(0, 'rgba(120,110,120,0.55)'); gr.addColorStop(1, 'rgba(120,110,120,0)'); ctx.fillStyle = gr; ctx.fillRect(b.x - 140 * U, GY, 280 * U, 220 * U); }
+  const rot = c.a + c.sway * 0.35;
+  // ゆるんだ土のひび
+  if (c.L > 0.05 && !c.out) {
+    const b = cropBase(c);
+    ctx.strokeStyle = 'rgba(40,20,8,' + (0.25 + c.L * 0.5) + ')'; ctx.lineWidth = 2 * U;
+    const n = Math.floor(c.L * 9) + 1;
+    for (let i = 0; i < n; i++) {
+      const sd = i % 2 ? 1 : -1, len = (18 + c.L * 40) * U * (0.6 + (i * 37 % 10) / 20);
+      ctx.beginPath(); ctx.moveTo(b.x + sd * 16 * U, GY + 2 * U);
+      ctx.lineTo(b.x + sd * (16 * U + len * 0.5), GY + (6 + i * 5) * U);
+      ctx.lineTo(b.x + sd * (16 * U + len), GY + (3 + i * 9) * U); ctx.stroke();
+    }
+    // ゆるみの帯（根のまわり）
+    ctx.save(); ctx.globalAlpha = c.L * 0.35; ctx.fillStyle = '#a5754a';
+    ctx.translate(b.x, b.y); ctx.rotate(c.a);
+    ctx.beginPath(); ctx.ellipse(0, c.K.D * U * 0.45, 40 * U, c.K.D * U * 0.55, 0, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+  ctx.save(); ctx.translate(tp.x, tp.y); ctx.rotate(rot);
+  drawBody(c, ctx);
+  ctx.restore();
+  // 葉
+  if (c.torn) {
+    ctx.save(); ctx.translate(tp.x, tp.y); ctx.rotate(rot);
+    ctx.fillStyle = '#5c7a2a'; for (let i = -2; i <= 2; i++) { ctx.fillRect(i * 4 * U - 1.5 * U, -10 * U, 3 * U, 7 * U); }
+    ctx.restore();
+  } else if (grab && !c.out && slideIn === 0) {
+    const n = leafCount(c.kind), q = tension;
+    const col = leafColor(q);
+    const thin = clamp(1.2 - q * 0.6, 0.35, 1);
+    const fx = grab.x, fy = grab.y;
+    ctx.save(); ctx.translate(tp.x, tp.y);
+    const dx = fx - tp.x, dy = fy - tp.y;
+    for (let i = 0; i < n; i++) {
+      const off = (i - (n - 1) / 2) * 7 * U;
+      const nx = -dy, ny = dx; const nl = Math.hypot(nx, ny) || 1;
+      const cx1 = dx * 0.5 + nx / nl * off * 2.2, cy1 = dy * 0.5 + ny / nl * off * 2.2;
+      leafStroke(ctx, off * 0.4, -4 * U, cx1, cy1, dx + nx / nl * off * 0.6, dy + ny / nl * off * 0.6, col, c.kind === 'ninjin' || c.kind === 'magari', c.kind === 'imo', thin);
+    }
+    ctx.restore();
+    // 張りのメーター（手のまわりの輪。赤い所に入ると葉がちぎれ始める）
+    const sh = c.tear > 0.02 ? (rnd() - 0.5) * 6 * U * c.tear : 0;
+    const hx = fx + sh, hy = fy + sh * 0.6;
+    const R = 33 * U, A0 = Math.PI * 0.75, SPAN = Math.PI * 1.5, MAXQ = 1.35;
+    ctx.lineCap = 'butt';
+    ctx.lineWidth = 9 * U; ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath(); ctx.arc(hx, hy, R, A0, A0 + SPAN); ctx.stroke();
+    ctx.strokeStyle = 'rgba(230,60,40,0.55)';
+    ctx.beginPath(); ctx.arc(hx, hy, R, A0 + SPAN / MAXQ, A0 + SPAN); ctx.stroke();
+    ctx.lineWidth = 7 * U; ctx.strokeStyle = leafColor(q);
+    ctx.beginPath(); ctx.arc(hx, hy, R, A0, A0 + SPAN * clamp(q / MAXQ, 0, 1)); ctx.stroke();
+    if (c.tear > 0.05 && (performance.now() / 70 | 0) % 2) { ctx.lineWidth = 3 * U; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(hx, hy, R + 6 * U, 0, 7); ctx.stroke(); }
+    ctx.lineCap = 'round';
+    // 手
+    ctx.fillStyle = '#f6c9a0'; ctx.strokeStyle = '#b5835a'; ctx.lineWidth = 2 * U;
+    ctx.beginPath(); ctx.arc(hx, hy, 15 * U, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); for (let i = -1; i <= 1; i++) { ctx.moveTo(hx + i * 6 * U, hy - 10 * U); ctx.lineTo(hx + i * 6 * U, hy - 2 * U); } ctx.stroke();
+    // 抜ける向きのガイド（まがりにんじん）
+    if (c.a !== 0) {
+      const e = cropAxis(c);
+      ctx.setLineDash([6 * U, 8 * U]); ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 2 * U;
+      ctx.beginPath(); ctx.moveTo(tp.x, tp.y); ctx.lineTo(tp.x + e.x * 220 * U, tp.y + e.y * 220 * U); ctx.stroke(); ctx.setLineDash([]);
+    }
+  } else if (!c.out) {
+    ctx.save(); ctx.translate(tp.x, tp.y); ctx.rotate(rot * 0.5);
+    drawLeavesFree(c, ctx, 0);
+    ctx.restore();
+  }
+}
+function drawStone(c) {
+  if (c.kind !== 'magari') return;
+  const b = cropBase(c), e = cropAxis(c);
+  const L = 150 * U;
+  // 根の先の真上（まっすぐ上へ引くとぶつかる所）に石
+  const sx = b.x - e.x * L * 0.95 - Math.sign(c.a) * 4 * U, sy = b.y + 44 * U;
+  ctx.fillStyle = '#8f8778'; ctx.beginPath(); ctx.ellipse(sx, sy, 24 * U, 16 * U, 0.3 * Math.sign(c.a), 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.beginPath(); ctx.ellipse(sx - 8 * U, sy - 6 * U, 10 * U, 6 * U, 0.3, 0, 7); ctx.fill();
+}
+
+function drawScene() {
+  // 空
+  const sk = ctx.createLinearGradient(0, 0, 0, GY);
+  const tt = state === 'play' ? clamp(1 - tLeft / GAME_T, 0, 1) : 0;
+  sk.addColorStop(0, mix('#6fc3ef', '#f29a5c', tt * 0.8)); sk.addColorStop(1, mix('#d4f1ff', '#ffd9a0', tt * 0.8));
+  ctx.fillStyle = sk; ctx.fillRect(0, 0, W, GY);
+  // 太陽
+  const sunX = W * lerp(0.2, 0.85, tt), sunY = GY * lerp(0.3, 0.62, tt * tt);
+  ctx.fillStyle = mix('#fff6b0', '#ff8a4a', tt); ctx.beginPath(); ctx.arc(sunX, sunY, 22 * U, 0, 7); ctx.fill();
+  // 遠くの山と畑
+  ctx.fillStyle = '#7cbf6a'; ctx.beginPath(); ctx.moveTo(0, GY);
+  for (let x = 0; x <= W; x += 10) ctx.lineTo(x, GY - 34 * U - Math.sin(x * 0.012 + 1) * 14 * U - Math.sin(x * 0.031) * 6 * U);
+  ctx.lineTo(W, GY); ctx.fill();
+  ctx.fillStyle = '#5ea24e'; ctx.fillRect(0, GY - 12 * U, W, 12 * U);
+  // 畝の列（スクロール）
+  ctx.fillStyle = '#4b8f3c';
+  const sp = 46 * U, off = -(scrollX * 0.5) % sp;
+  for (let x = off - sp; x < W + sp; x += sp) { ctx.beginPath(); ctx.ellipse(x, GY - 10 * U, 12 * U, 6 * U, 0, Math.PI, 0); ctx.fill(); }
+  // 土
+  if (soilCv) {
+    const o = ((scrollX % W) + W) % W;
+    ctx.drawImage(soilCv, 0, 0, soilCv.width, soilCv.height, -o, GY, W, H - GY);
+    ctx.drawImage(soilCv, 0, 0, soilCv.width, soilCv.height, W - o, GY, W, H - GY);
+  }
+  ctx.fillStyle = '#6a3f22'; ctx.fillRect(0, GY - 2 * U, W, 5 * U);
+}
+function drawBasket() {
+  const bx = W * 0.86, by = GY;
+  // 中身
+  const show = basket.slice(-14);
+  show.forEach((k, i) => {
+    const col = { kabu: '#f4ecf2', ninjin: '#ff8a2c', magari: '#ff8a2c', daikon: '#fafaf2', obake: '#ffffff', imo: '#b83a6a' }[k];
+    ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(bx + ((i % 5) - 2) * 9 * U, by - 26 * U - Math.floor(i / 5) * 6 * U, 7 * U, 5 * U, i, 0, 7); ctx.fill();
+  });
+  ctx.fillStyle = '#c48a3c'; ctx.strokeStyle = '#8a5a22'; ctx.lineWidth = 2 * U;
+  ctx.beginPath(); ctx.moveTo(bx - 30 * U, by - 30 * U); ctx.lineTo(bx + 30 * U, by - 30 * U); ctx.lineTo(bx + 24 * U, by); ctx.lineTo(bx - 24 * U, by); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); for (let i = 1; i < 3; i++) { ctx.moveTo(bx - 29 * U + i * 0, by - 30 * U + i * 10 * U); ctx.lineTo(bx + 29 * U - i * 2 * U, by - 30 * U + i * 10 * U); } ctx.stroke();
+}
+function drawFx() {
+  for (const h of holes) { ctx.fillStyle = 'rgba(40,20,8,' + Math.min(0.6, h.life) + ')'; ctx.beginPath(); ctx.ellipse(h.x - (scrollX - h.s), GY + 4 * U, 22 * U, 8 * U, 0, 0, 7); ctx.fill(); }
+  for (const f of flyers) {
+    ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.rot);
+    const s = 1 - Math.min(1, f.t) * 0.7; ctx.scale(s, s);
+    drawBody(f.c, ctx); drawLeavesFree(f.c, ctx, 0, 0.8);
+    ctx.restore();
+  }
+  for (const p of parts) {
+    ctx.globalAlpha = clamp(p.life * 1.5, 0, 1); ctx.fillStyle = p.col;
+    if (p.leaf) { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.beginPath(); ctx.ellipse(0, 0, p.r * 2, p.r, 0, 0, 7); ctx.fill(); ctx.restore(); }
+    else { ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); }
+  }
+  ctx.globalAlpha = 1;
+  for (const t of texts) {
+    ctx.globalAlpha = clamp(t.life * 2, 0, 1);
+    txt(t.s, t.x, t.y, t.size * U, t.col, true);
+  }
+  ctx.globalAlpha = 1;
+}
+let holeShiftBase = 0;
+function scrollXHoleShift() { return 0; }
+function txt(s, x, y, size, col, outline = false, align = 'center', maxW = W * 0.92) {
+  ctx.font = '800 ' + Math.max(12, size) + 'px ' + FONT;
+  ctx.textAlign = align; ctx.textBaseline = 'middle';
+  let w = ctx.measureText(s).width;
+  if (w > maxW) { const ns = Math.max(12, size * maxW / w); ctx.font = '800 ' + ns + 'px ' + FONT; }
+  if (outline) { ctx.lineWidth = Math.max(3, size * 0.16); ctx.strokeStyle = 'rgba(50,25,10,0.85)'; ctx.lineJoin = 'round'; ctx.strokeText(s, x, y); }
+  ctx.fillStyle = col; ctx.fillText(s, x, y);
+}
+function drawHUD() {
+  const top = 10 * U + 8;
+  ctx.fillStyle = 'rgba(40,25,10,0.35)';
+  roundRect(8, 6, W - 16, 44 * Math.max(1, U * 0.9), 12); ctx.fill();
+  const my = 6 + 22 * Math.max(1, U * 0.9);
+  txt(score.toFixed(1) + ' kg', 18, my, 24 * U, '#ffffff', true, 'left', W * 0.45);
+  const s = Math.ceil(tLeft);
+  txt(T.left + ' ' + s, W - 18, my, 22 * U, tLeft <= 10 ? '#ffd0c0' : '#ffffff', true, 'right', W * 0.4);
+  if (best > 0) txt(T.best + ' ' + best.toFixed(1), W / 2, my, 14 * U, '#fff3c8', true, 'center', W * 0.22);
+  // 時間バー
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(16, my + 20 * Math.max(1, U * 0.9) - 4, W - 32, 4);
+  ctx.fillStyle = tLeft <= 10 ? '#ff7a50' : '#ffe680'; ctx.fillRect(16, my + 20 * Math.max(1, U * 0.9) - 4, (W - 32) * tLeft / GAME_T, 4);
+  void top;
+  // 野菜の名前
+  if (crop && slideIn < 0.5 && state === 'play') {
+    let nm = T.names[crop.kind];
+    if (crop.clay) nm += ' ・ ' + T.clay;
+    txt(nm, W / 2, 78 * U, 17 * U, '#fff3dc', true);
+  }
+  if (state === 'play' && crop && !crop.out && !crop.torn && slideIn === 0) drawLooseBar(crop);
+  if (tipMsg && grab) txt(tipMsg, W / 2, H * 0.9, 20 * U, '#ffe066', true);
+  if (hintT > 0 && !grab) { ctx.globalAlpha = clamp(hintT, 0, 1); txt(T.hint, W / 2, H - 28 * U, 15 * U, '#ffffff', true); ctx.globalAlpha = 1; }
+}
+function drawLooseBar(c) {
+  const x = 20 * U, y0 = GY + 34 * U, h = 120 * U, w = 14 * U;
+  txt(T.loose, x + w / 2, y0 - 14 * U, 13 * U, '#fff3dc', true, 'center', 60 * U);
+  ctx.fillStyle = 'rgba(0,0,0,0.4)'; roundRect(x - 2, y0 - 2, w + 4, h + 4, 6); ctx.fill();
+  const br = c.K.brit;
+  if (br) { ctx.fillStyle = 'rgba(230,60,40,0.75)'; ctx.fillRect(x, y0, w, h * (1 - br)); }
+  const v = clamp(c.L, 0, 1);
+  ctx.fillStyle = br && c.L > br * 0.55 ? '#ffb347' : '#d9b07a'; ctx.fillRect(x, y0 + h * (1 - v), w, h * v);
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1.5; ctx.strokeRect(x, y0, w, h);
+}
+function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+
+let titleCrop = null;
+function drawTitle() {
+  if (!titleCrop) { titleCrop = makeCrop('daikon', 0); }
+  const now = performance.now() / 1000;
+  const c = titleCrop;
+  const savedSlide = slideIn; slideIn = 0;
+  c.dist = 20 + Math.sin(now * 2) * 8; c.sway = Math.sin(now * 1.3) * 0.15;
+  drawCrop(c);
+  slideIn = savedSlide;
+  ctx.fillStyle = 'rgba(30,15,5,0.45)'; roundRect(W * 0.06, H * 0.56, W * 0.88, H * 0.36, 18); ctx.fill();
+  txt(T.title, W / 2, H * 0.12, 34 * U, '#fff7c2', true);
+  txt(T.how1, W / 2, H * 0.62, 16 * U, '#ffffff', true);
+  txt(T.how2, W / 2, H * 0.67, 15 * U, '#ffffff', true);
+  txt(T.how3, W / 2, H * 0.72, 15 * U, '#ffd0b8', true);
+  if (best > 0) txt(T.best + ' ' + best.toFixed(1) + ' kg', W / 2, H * 0.79, 15 * U, '#fff3c8', true);
+  ctx.globalAlpha = 0.6 + Math.sin(now * 4) * 0.4;
+  txt(T.tap, W / 2, H * 0.86, 22 * U, '#ffe066', true);
+  ctx.globalAlpha = 1;
+}
+function drawEnd() {
+  ctx.fillStyle = 'rgba(30,15,5,0.6)'; ctx.fillRect(0, 0, W, H);
+  txt(T.end, W / 2, H * 0.16, 28 * U, '#fff7c2', true);
+  txt(score.toFixed(1) + ' kg', W / 2, H * 0.28, 52 * U, '#ffffff', true);
+  if (newBest) txt(T.newBest, W / 2, H * 0.37, 22 * U, '#ffe066', true);
+  else txt(T.best + ' ' + best.toFixed(1) + ' kg', W / 2, H * 0.37, 18 * U, '#fff3c8', true);
+  const order = ['kabu', 'ninjin', 'magari', 'daikon', 'imo', 'obake'];
+  let y = H * 0.46;
+  for (const k of order) {
+    if (!counts[k]) continue;
+    txt(T.names[k] + '  × ' + counts[k] + T.pieces, W / 2, y, 17 * U, '#ffffff', true); y += 26 * U;
+  }
+  if (lostCount) { txt(T.lost + '  × ' + lostCount, W / 2, y, 16 * U, '#ffb0a0', true); y += 24 * U; }
+  if (brokenCount) { txt(T.broken + '  × ' + brokenCount, W / 2, y, 16 * U, '#ffb0a0', true); }
+  if (performance.now() - endShownAt > 700) {
+    ctx.globalAlpha = 0.6 + Math.sin(performance.now() / 250) * 0.4;
+    txt(T.again, W / 2, H * 0.88, 22 * U, '#ffe066', true); ctx.globalAlpha = 1;
+  }
+}
+
+function render() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  drawScene();
+  if (state === 'title') { drawTitle(); return; }
+  drawBasket();
+  if (crop) { drawStone(crop); if (!crop.out) drawCrop(crop); }
+  drawFx();
+  drawHUD();
+  if (state === 'end') drawEnd();
+}
+
+let last = 0;
+function loop(ts) {
+  const dt = Math.min(0.05, Math.max(0, (ts - (last || ts)) / 1000)); last = ts;
+  try { update(dt); render(); } catch (e) { console.error(e); }
+  requestAnimationFrame(loop);
+}
+resize();
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

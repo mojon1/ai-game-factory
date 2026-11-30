@@ -1,0 +1,847 @@
+{
+  "id": "2026-11-30-claude-2",
+  "status": "published",
+  "title": "すぽーん！やさい抜き",
+  "genre": "農業・栽培",
+  "concept": "畑の野菜を葉っぱをつかんで引き抜く。強く引けば葉がちぎれ、左右にゆさぶれば土はゆるむが、にんじんはゆさぶりすぎるとポキッと折れる。だいこんは大きくゆさぶり、にんじんはそっと、まがりにんじんは根の向きへ、と野菜ごとの加減を手で読み分け、すぽーんと抜ける手触りが核。",
+  "howToPlay": "葉っぱをつかんで上へ引っぱる。かたい時は左右にゆさぶって土をゆるめる。手のまわりの輪が赤に入ると葉がちぎれる。60秒で何kg収穫できるか。",
+  "libraryDecision": "使わない。引く力・土のゆるみ・葉の張りは1本の野菜だけの単純な計算で足り、物理演算や3Dは手触りを良くしない。土の断面が見える2Dが、根の形と向きを読むのに一番合う。",
+  "soundDecision": "BGMは入れない。引っぱる張りに合わせて高くなる「きしみ」、土が動く「ごろごろ」、にんじんのひびの「ピシッ」、抜けた瞬間の「すぽん」を Web Audio で鳴らし、音で力加減が分かるようにした。ときどき鳥の声だけ流して畑の空気を出す。",
+  "improvements": [
+    {
+      "found": "引っぱる強さが葉の色でしか分からず、どこでちぎれるか読めない／さつまいもの芋が地面の下のまま「ぽこっ」と出る／かぶやにんじんはただ引くだけで工夫の余地がない",
+      "changed": "手のまわりに張りのメーター（赤い所でちぎれ始める）と、ちぎれそうな時の手の震えを追加。芋が地中から飛び出して吊り下がる動きに。赤に入らず抜くと「きれい！」で重さが増え、続けるほど倍率が上がるようにした",
+      "foundEn": "Pull strength showed only as leaf color, so you could not tell when they would tear / sweet potatoes said \"pop\" while still underground / turnips and carrots were just yank-and-done",
+      "changedEn": "Added a tension ring around the hand (tearing starts in the red) and a hand shake near tearing. Potatoes now jump out of the soil and dangle. Pulling without entering the red gives a Clean bonus that grows with a streak"
+    },
+    {
+      "found": "大きくゆさぶってから引く同じ手順で、どの野菜も抜けてしまう／にんじんとだいこんの違いが手に伝わらない／前の野菜が飛んでいる間のタッチが無視される",
+      "changed": "にんじんはゆさぶりすぎるとひびが入り「ピシッ」と鳴り、さらにゆさぶるとポキッと折れて重さが減るように。ゆさぶりの効きを弱めて加減ができるようにし、早押しも受け付けるようにした",
+      "foundEn": "One routine (wiggle hard, then pull) cleared every vegetable / carrots and daikon felt the same / touches during the previous veggie's flight were ignored",
+      "changedEn": "Carrots now crack with a sound when over-wiggled and snap in half (less weight) if you keep going. Wiggling is weaker so it can be controlled, and early touches are accepted"
+    },
+    {
+      "found": "おばけだいこんで20秒以上止まり、どれだけゆるんだか分からない／9割抜けても手を離すと止まってしまう／終了画面に野菜の名前が重なり、ねん土も見た目で分からない",
+      "changed": "土の「ゆるみ」メーターを追加（にんじんは折れる所が赤）。おばけだいこんを少し抜きやすくし、8割抜けたら勢いで抜け切るように、離しても勢いが残るようにした。終了画面を整理し、ねん土は灰色の土で見せるようにした",
+      "foundEn": "The giant daikon stalled for 20+ seconds with no sense of progress / at 90% out it stopped when released / the end screen overlapped the veggie name, and clay looked like normal soil",
+      "changedEn": "Added a Loose meter (with a red snap zone for carrots). Eased the giant daikon, made a veggie pop free once 80% out and keep its momentum when released. Cleaned up the end screen and tinted clay soil gray"
+    }
+  ],
+  "planning": {
+    "genreDraw": {
+      "ja": "農業・栽培",
+      "en": "Farming",
+      "of": 56
+    },
+    "candidates": [
+      {
+        "idea": "（くじ: 農業・栽培）すぽーん！やさい抜き。葉をつかんで引き、ゆさぶって土をゆるめ、ちぎれる・折れる前に野菜を抜く。土の断面が見える2D。",
+        "ideaEn": "(Draw: Farming) Pop! Veggie Pull. Grab the leaves, wiggle to loosen the soil, and pull before the leaves tear or the root snaps. 2D with a soil cross-section.",
+        "fromDraw": true
+      },
+      {
+        "idea": "たなだの水番。棚田の水口を開け閉めして、雨と日照りの中で田んぼごとに合う水の深さを保つ。斜めから見下ろす3D。",
+        "ideaEn": "Terrace Water Keeper: open and close the notches of rice terraces to keep each paddy at the right depth through rain and drought. Angled 3D view.",
+        "fromDraw": false
+      },
+      {
+        "idea": "ふうせん配達。風の吹く町で、指で引いた風船の束を家々の窓へ届ける。風で束がからみ、ぶつかると割れる。",
+        "ideaEn": "Balloon Delivery: drag a bunch of balloons through a windy town to deliver them to windows; wind tangles them and bumps pop them.",
+        "fromDraw": false
+      }
+    ],
+    "chosen": 0
+  },
+  "structure": {
+    "goal": "score",
+    "ending": "time",
+    "input": [
+      "drag"
+    ]
+  },
+  "i18n": {
+    "en": {
+      "title": "Pop! Veggie Pull",
+      "concept": "Grab a vegetable by its leaves and pull it from the field. Pull too hard and the leaves tear; wiggle side to side and the soil loosens, but over-wiggle a carrot and it snaps. Wiggle daikon wide, pull carrots gently, pull bent carrots along their root: reading each vegetable with your finger, then the POP as it comes free, is the core.",
+      "howToPlay": "Grab the leaves and pull up. If stuck, wiggle left and right to loosen the soil. If the ring around your hand reaches red, the leaves tear. How many kg can you harvest in 60 seconds?",
+      "libraryDecision": "None. Pull force, soil looseness and leaf tension are simple math on a single vegetable; physics or 3D would not improve the feel. A 2D soil cross-section is best for reading root shape and direction.",
+      "soundDecision": "No music. Web Audio makes a creak that rises with your pull, a rumble as soil moves, a crack when a carrot starts to split, and a POP when it comes free, so you can hear how hard you are pulling. Occasional bird calls set the farm mood."
+    }
+  },
+  "createdAt": "2026-11-30T12:07:37+09:00",
+  "specVersion": 11,
+  "maker": "claude",
+  "credits": [
+    {
+      "role": "main",
+      "name": "Claude Opus 5.5",
+      "vendor": "Anthropic",
+      "model": "claude-opus-5-5",
+      "via": "Claude Code"
+    }
+  ],
+  "generation": {
+    "pipeline": "Claude Code",
+    "trigger": "scheduled",
+    "startedAt": "2026-11-30T12:07:37+09:00",
+    "metricsFrom": "2026-11-30T03:06:21.190Z",
+    "transcript": "83de5697-263b-43a4-b7a0-1c70f72d47f9.jsonl",
+    "validationRuns": 9,
+    "finishedAt": "2026-11-30T12:40:26+09:00"
+  },
+  "autoTest": {
+    "passed": true,
+    "testedAt": "2026-11-30T12:40:01+09:00",
+    "version": 3,
+    "checks": [
+      {
+        "name": "容量が上限以内",
+        "ok": true,
+        "detail": "41.2KB / 200KB",
+        "nameEn": "Size within limit"
+      },
+      {
+        "name": "外部リソース・通信を使っていない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "No external resources or network calls"
+      },
+      {
+        "name": "共有ライブラリ以外のファイルを読み込んでいない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Loads no files except the shared library shelf"
+      },
+      {
+        "name": "alert/confirm/prompt/window.open を使っていない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "No alert/confirm/prompt/window.open"
+      },
+      {
+        "name": "Pointer Events でタッチ操作に対応している",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Touch input via Pointer Events"
+      },
+      {
+        "name": "長押しで文字選択・メニューが出ない指定がある",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Blocks text selection and menus on long press"
+      },
+      {
+        "name": "touch-action を指定している",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Sets touch-action"
+      },
+      {
+        "name": "日本語/英語で表示が切り替わる",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Display switches between Japanese and English"
+      },
+      {
+        "name": "Android: 描画されている",
+        "ok": true,
+        "detail": "canvas色数=249",
+        "nameEn": "Android: renders"
+      },
+      {
+        "name": "Android: タッチで開始・操作でき、画面が変化する",
+        "ok": true,
+        "detail": "canvas色数=213",
+        "nameEn": "Android: starts and responds to touch"
+      },
+      {
+        "name": "Android: 画面からはみ出さない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Android: no overflow"
+      },
+      {
+        "name": "iPhone: 描画されている",
+        "ok": true,
+        "detail": "canvas色数=213",
+        "nameEn": "iPhone: renders"
+      },
+      {
+        "name": "iPhone: タッチで開始・操作でき、画面が変化する",
+        "ok": true,
+        "detail": "canvas色数=191",
+        "nameEn": "iPhone: starts and responds to touch"
+      },
+      {
+        "name": "iPhone: 画面からはみ出さない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "iPhone: no overflow"
+      },
+      {
+        "name": "プレイ開始の合図（start）を送っている",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Sends the play \"start\" signal"
+      },
+      {
+        "name": "JavaScript エラーが出ない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "No JavaScript errors"
+      }
+    ],
+    "errors": []
+  },
+  "code": {
+    "bytes": 42166,
+    "lines": 816
+  },
+  "sound": {
+    "uses": true,
+    "idleHeard": 1,
+    "idleStarts": 0
+  },
+  "libraries": [],
+  "aiReview": {
+    "reviewer": {
+      "name": "Claude Opus 5.5",
+      "vendor": "Anthropic",
+      "model": "claude-opus-5-5"
+    },
+    "stars": 3,
+    "works": "ok",
+    "worst": "60秒のあいだ『引く・ゆさぶる』の同じ動作が続き、6種類の野菜の違いに慣れると数回で変化が薄く感じられる",
+    "comment": "張りの輪を見ながらだいこんを大きくゆさぶり、ゆるみメーターが満タンになってから引くと『きれい！×1.25』ですぽーんと抜ける瞬間は気持ちいい。にんじんで同じことをするとひびが入ってポキッと折れ、野菜ごとに加減を変える必要があるのが分かった。おばけだいこんを何往復もゆさぶって+5.7kgで抜けた場面が一番盛り上がった。自己プレイの道具では引っぱり中の画面を撮れないため、検証用のスクリプトで途中画面も確認した。実機の指での手触りは確かめられていない",
+    "similar": [
+      {
+        "title": "PULL Veggies!",
+        "url": "https://apps.apple.com/us/app/pull-veggies/id6456797445?l=en",
+        "similarity": "高",
+        "note": "次々に生える野菜を引き抜いてスコアを競う点が同じ。こちらは土をゆさぶってゆるめる・葉がちぎれる・にんじんが折れるという力加減と、根の見える断面が中心",
+        "note_en": "Same idea of pulling vegetables that keep growing for a high score. This game centers on force control (wiggling to loosen soil, leaves tearing, carrots snapping) and a visible root cross-section"
+      },
+      {
+        "title": "pull it out",
+        "url": "https://sleepyr04.itch.io/pull-it-out",
+        "similarity": "中",
+        "note": "時間内ににんじんを収穫する点が似ている。こちらは操作がスワイプとタップで、ゆさぶりや引く向きの読みは無い",
+        "note_en": "Similar timed carrot harvesting, but with swipes and taps and no wiggling or reading of pull direction"
+      }
+    ],
+    "research": "ウェブ検索で『vegetable pulling game pull out radish mobile game』を1回調べ、ストアとitch.ioの野菜を抜くゲームを確認した。昔話『おおきなかぶ』も題材のルーツ",
+    "i18n": {
+      "en": {
+        "worst": "For 60 seconds it is the same pull-and-wiggle motion; once you learn the six vegetables, it starts to feel samey after a few runs",
+        "comment": "Wiggling a daikon wide while watching the tension ring, then pulling once the Loose meter is full, gives a satisfying 'Clean! x1.25' POP. Doing the same to a carrot cracks and snaps it, so you learn each vegetable needs a different touch. The high point was wiggling a giant daikon many times and popping it for +5.7kg. The self-play tool cannot capture mid-pull frames, so I also checked them with a separate script. I could not test the feel with a real finger on a phone",
+        "research": "One web search ('vegetable pulling game pull out radish mobile game') found store and itch.io veggie-pulling games. The folk tale 'The Giant Turnip' is also a root of the theme"
+      }
+    },
+    "method": "スマホ縦画面で 31 手プレイ（時間を止めて1手ずつ操作）",
+    "methodEn": "Played 31 moves on a portrait phone screen (time frozen between moves)",
+    "playLog": [
+      {
+        "step": 1,
+        "action": "tap(0.50,0.50) 120ms",
+        "note": "タイトルをタップして開始。かぶが出てきた",
+        "noteEn": "Tap the title to start. A turnip appears",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 2,
+        "action": "path(0.50,0.40→0.50,0.33→0.50,0.27→0.50,0.20) 900ms",
+        "note": "かぶは軽い。ゆっくり引いて、きれい！を取る",
+        "noteEn": "Turnips are light. Pull slowly for a Clean",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 3,
+        "action": "wait 900ms → path(0.50,0.38→0.50,0.31→0.45,0.31→0.55,0.31→0.45,0.31→0.55,0.31) 900ms",
+        "note": "にんじん。ゆるみメーターの上半分は赤（折れる）なので小さくゆさぶる",
+        "noteEn": "Carrot: the upper half of the Loose bar is red (snap zone), so wiggle small",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 4,
+        "action": "path(0.50,0.38→0.50,0.32→0.50,0.27→0.50,0.22→0.50,0.17) 1100ms",
+        "note": "赤に入る前に止めて、そっと引き抜く",
+        "noteEn": "Stop before the red and pull gently",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 5,
+        "action": "wait 900ms → path(0.50,0.40→0.50,0.33→0.50,0.27→0.50,0.20) 900ms",
+        "note": "かぶ。もう一度きれいに",
+        "noteEn": "Turnip, clean again",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 6,
+        "action": "wait 900ms → path(0.50,0.38→0.50,0.32→0.25,0.32→0.75,0.32→0.25,0.32→0.75,0.32→0.25,0.32→0.75,0.32→0.50,0.32) 1500ms",
+        "note": "だいこんは折れないので大きくゆさぶる。ゆるみメーターが満タンに",
+        "noteEn": "Daikon doesn't snap: wiggle wide until the Loose bar fills",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 7,
+        "action": "path(0.50,0.36→0.50,0.30→0.50,0.24→0.50,0.18→0.50,0.14) 1000ms",
+        "note": "引き上げると、すぽーん！",
+        "noteEn": "Pull up, and POP!",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 8,
+        "action": "wait 900ms → path(0.50,0.38→0.50,0.32→0.30,0.32→0.70,0.32→0.30,0.32→0.70,0.32→0.50,0.30→0.50,0.22→0.50,0.16→0.50,0.12) 2200ms",
+        "note": "さつまいも。引くたびに芋がぽこっと出る",
+        "noteEn": "Sweet potato: each tug pops out another potato",
+        "image": "ai-play/step-08.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 9,
+        "action": "wait 900ms → path(0.50,0.38→0.50,0.32→0.30,0.32→0.70,0.32→0.30,0.32→0.70,0.32→0.50,0.30→0.50,0.22→0.50,0.16→0.50,0.12) 2200ms",
+        "note": "2つめのさつまいも",
+        "noteEn": "A second sweet potato",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 10,
+        "action": "wait 900ms → path(0.50,0.38→0.50,0.32→0.25,0.32→0.75,0.32→0.25,0.32→0.75,0.32→0.25,0.32→0.75,0.32→0.50,0.32→0.50,0.26→0.50,0.20→0.50,0.15) 2600ms",
+        "note": "だいこん。大きくゆさぶって一息に引き上げる",
+        "noteEn": "Daikon: wiggle wide, then pull up in one go",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 11,
+        "action": "wait 900ms",
+        "note": "次の野菜",
+        "noteEn": "Next veggie",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 12,
+        "action": "path(0.50,0.38→0.50,0.32→0.25,0.32→0.75,0.32→0.25,0.32→0.75,0.32→0.25,0.32→0.75,0.32→0.50,0.30→0.50,0.22→0.50,0.16→0.50,0.12) 2600ms",
+        "note": "ねん土のさつまいも。ゆるみにくいので長めにゆさぶる",
+        "noteEn": "Sweet potato in clay: loosens slowly, so wiggle longer",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 13,
+        "action": "wait 900ms",
+        "note": "次の野菜",
+        "noteEn": "Next veggie",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 14,
+        "action": "path(0.50,0.38→0.50,0.32→0.20,0.32→0.80,0.32→0.20,0.32→0.80,0.32→0.20,0.32→0.80,0.32→0.20,0.32→0.80,0.32→0.20,0.32→0.80,0.32→0.50,0.32) 2600ms",
+        "note": "ねん土のだいこん。メーターを見ながら何度もゆさぶる",
+        "noteEn": "Daikon in clay: keep wiggling while watching the bar",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 15,
+        "action": "path(0.50,0.36→0.50,0.30→0.50,0.24→0.50,0.18→0.50,0.14) 1000ms",
+        "note": "ゆるめ切ってから引くと、きれいに抜ける",
+        "noteEn": "Fully loosened, it comes out clean",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 16,
+        "action": "wait 900ms",
+        "note": "次の野菜",
+        "noteEn": "Next veggie",
+        "image": "ai-play/step-16.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 17,
+        "action": "path(0.50,0.38→0.50,0.31→0.45,0.31→0.55,0.31→0.45,0.31→0.55,0.31→0.50,0.27→0.50,0.22→0.50,0.17) 1600ms",
+        "note": "にんじんは小さくゆさぶって、そっと抜く",
+        "noteEn": "Carrot: small wiggles, gentle pull",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 18,
+        "action": "wait 900ms",
+        "note": "次の野菜",
+        "noteEn": "Next veggie",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 19,
+        "action": "path(0.50,0.38→0.50,0.32→0.25,0.32→0.75,0.32→0.25,0.32→0.75,0.32→0.25,0.32→0.75,0.32→0.50,0.32→0.50,0.26→0.50,0.20→0.50,0.15→0.50,0.13) 2600ms",
+        "note": "だいこん。ゆさぶってから一息に",
+        "noteEn": "Daikon: wiggle, then one big pull",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 20,
+        "action": "wait 900ms",
+        "note": "次の野菜",
+        "noteEn": "Next veggie",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 21,
+        "action": "path(0.50,0.40→0.58,0.33→0.66,0.26→0.72,0.20) 1000ms",
+        "note": "まがりにんじんは根の向きに合わせて右上へ。石をよけて抜ける",
+        "noteEn": "Pull the bent carrot up-right along its root, past the stone",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 22,
+        "action": "wait 900ms",
+        "note": "次の野菜",
+        "noteEn": "Next veggie",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 23,
+        "action": "path(0.50,0.36→0.50,0.30→0.20,0.30→0.80,0.30→0.20,0.30→0.80,0.30→0.20,0.30→0.80,0.30→0.20,0.30→0.80,0.30→0.20,0.30→0.80,0.30→0.50,0.30) 2600ms",
+        "note": "おばけだいこん！何往復も大きくゆさぶる",
+        "noteEn": "Giant daikon! Many wide wiggles",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 24,
+        "action": "path(0.50,0.34→0.50,0.28→0.50,0.22→0.50,0.17→0.50,0.13→0.50,0.11) 1400ms",
+        "note": "メーター満タンで、思いきり引き上げる",
+        "noteEn": "Bar full, pull with everything",
+        "image": "ai-play/step-24.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 25,
+        "action": "wait 900ms → path(0.50,0.38→0.50,0.32→0.42,0.32→0.58,0.32→0.42,0.32→0.58,0.32→0.50,0.30→0.50,0.24→0.50,0.18→0.50,0.13) 1800ms",
+        "note": "残り時間で次々に抜く",
+        "noteEn": "Pull as many as possible before time runs out",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 26,
+        "action": "wait 900ms → path(0.50,0.38→0.50,0.32→0.42,0.32→0.58,0.32→0.42,0.32→0.58,0.32→0.50,0.30→0.50,0.24→0.50,0.18→0.50,0.13) 1800ms",
+        "note": "残り時間で次々に抜く",
+        "noteEn": "Pull as many as possible before time runs out",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 27,
+        "action": "wait 900ms → path(0.50,0.38→0.50,0.32→0.42,0.32→0.58,0.32→0.42,0.32→0.58,0.32→0.50,0.30→0.50,0.24→0.50,0.18→0.50,0.13) 1800ms",
+        "note": "残り時間で次々に抜く",
+        "noteEn": "Pull as many as possible before time runs out",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 28,
+        "action": "wait 3000ms",
+        "note": "日が暮れる",
+        "noteEn": "The sun sets",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 29,
+        "action": "wait 3000ms",
+        "note": "日が暮れる",
+        "noteEn": "The sun sets",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 30,
+        "action": "wait 5000ms",
+        "note": "時間切れ。しゅうかくの結果が出る",
+        "noteEn": "Time up. The harvest result appears",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "save",
+            "data": {
+              "best": 18
+            }
+          },
+          {
+            "agf": "end",
+            "score": 180
+          }
+        ]
+      },
+      {
+        "step": 31,
+        "action": "wait 800ms",
+        "note": "結果画面。かごいっぱいの野菜と、ベスト更新",
+        "noteEn": "Result screen: a full basket and a new best",
+        "image": "ai-play/step-31.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "save",
+            "data": {
+              "best": 18
+            }
+          },
+          {
+            "agf": "end",
+            "score": 180
+          }
+        ]
+      }
+    ],
+    "reviewedAt": "2026-11-30T12:40:26+09:00"
+  },
+  "publishedAt": "2026-11-30T12:40:26+09:00",
+  "metrics": {
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "thinkingTokens": 28864,
+    "outputTokens": 69122,
+    "contextTokens": 26802522,
+    "turns": 122,
+    "toolCalls": 138,
+    "webSearches": 0,
+    "minutes": 34.1,
+    "from": "2026-11-30T03:06:21.190Z",
+    "to": "2026-11-30T03:40:26.071Z",
+    "method": "Claude Code のセッション記録から集計（企画開始〜自己採点完了）",
+    "methodEn": "Summed from the Claude Code session log (from planning to finishing the self-review)",
+    "recordedAt": "2026-11-30T12:40:26+09:00",
+    "validationRuns": 9,
+    "codeKB": 41.2
+  }
+}
