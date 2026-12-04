@@ -1,0 +1,523 @@
+{
+  "id": "2026-12-04-claude-2",
+  "status": "published",
+  "title": "ゆらり！墨ながし",
+  "genre": "物理おもちゃ",
+  "concept": "水にインクを落とすと、前の輪が外へ押しひろげられる。おしっぱなしで年輪のような輪が育ち、指でなぞると羽や矢の形にとける。点数も失敗もなく、紙をのせてうつしとった一枚が、うちわやちょうちんになって手元に残るのが核。",
+  "howToPlay": "水面をおすとインクが落ち、おしっぱなしで輪がひろがる。なぞるともようがまざる。「紙をのせる」でうつしとって作品にする。",
+  "libraryDecision": "棚のライブラリは使わない。もようは「どの順で落としてなぞったか」を画素ごとに逆算して描く専用の描画（WebGLのシェーダー）が必要で、PixiJS や three.js を足しても線のくっきりさや手触りは良くならないと判断した。",
+  "soundDecision": "BGMは付けず、効果音だけ。しずくは水滴のような音で、おしっぱなしの間は輪が一つ増えるたびに音階を上る。なぞる間は水をかく音が速さに合わせて鳴る。静かな水面に自分の音だけがひびくほうが、落とす・まぜる手触りに集中できる。",
+  "improvements": [
+    {
+      "found": "長押ししても輪が小さく、ひろがるのがおそい／なぞるとインクが細い糸や点々にちぎれて、もようが消えてしまう／まっさらな水面で、何から始めればいいか分からない",
+      "changed": "しずくを大きく、輪が増える間かくを短くした。なぞる強さを弱め、描画を2倍の細かさにして線がちぎれないようにした。開始時にしずくが数か所に自動で落ちて輪になるようにした。",
+      "foundEn": "Rings stayed small and grew slowly while holding / dragging shredded the ink into thin threads and dots until the pattern vanished / a blank surface gave no idea where to begin",
+      "changedEn": "Bigger drops and a shorter interval between rings. Weaker drag and 2x render resolution so lines no longer shred. A few starter drops now fall by themselves and become rings."
+    },
+    {
+      "found": "くしでなぞっても小さく波うつだけで、羽のようなもようにならない／落とす・なぞるの2つだけで、触り方の変化が少ない／「紙をのせる」の案内が一回なぞっただけで出て、せかされる",
+      "changed": "くしの効きを強くして、一本引くと羽もようがそろうようにした。長押しでインクをうずまきにする道具「うず」を足した（触るたびに逆まわり）。案内は十分遊んでから出すようにし、ちょうちんの光で柄が白くとぶのも弱めた。",
+      "foundEn": "The comb only made small wobbles, not feathers / only two ways to touch, so little variety / the \"Lay paper\" prompt appeared after a single stroke and felt pushy",
+      "changedEn": "Stronger comb so one pull lines up feathers. Added a Swirl tool that spins ink into spirals while held (direction alternates per touch). The prompt now waits until you have played a while; the lantern glow no longer washes out the pattern."
+    },
+    {
+      "found": "うずを回しすぎるなど、一手しくじると気に入ったもようが取り返せない／最初のしずくがいつも縦に3つ同じ並び／道具のボタンが切りかえられると気づきにくい",
+      "changed": "一手だけ戻せる「もどす」を足した。最初のしずくは2〜4個で場所もばらばらにした。道具ボタンに「どうぐ ▸」と書いて切りかえだと分かるようにした。",
+      "foundEn": "One slip (such as over-swirling) ruined a pattern for good / the starter drops always sat in the same column of three / the tool button did not look switchable",
+      "changedEn": "Added a one-step Undo. Starter drops are now 2–4 at scattered spots. The tool button is labelled \"Tool ▸\" so it reads as a switch."
+    }
+  ],
+  "planning": {
+    "genreDraw": {
+      "ja": "ホラー",
+      "en": "Horror",
+      "of": 56
+    },
+    "candidates": [
+      {
+        "idea": "合わせ鏡のおばけ。おばけは鏡の中にしか映らない。3Dの部屋と鏡を見くらべ、左右が逆になった位置を読んで、本当の部屋のその場所に塩をまく。",
+        "ideaEn": "Mirror ghost: the ghost appears only in the mirror. Compare a 3D room with its reflection, work out the flipped position and throw salt at the real spot.",
+        "fromDraw": true
+      },
+      {
+        "idea": "墨ながし（マーブリング）。水面にインクを落として輪を育て、指でなぞってまぜ、紙にうつしとる。目標も失敗もない遊び場で、できた一枚が小物になって残る。",
+        "ideaEn": "Suminagashi marbling: drop ink on water to grow rings, stir with a finger, then lift the pattern onto paper. A goal-free playground where each sheet becomes a keepsake.",
+        "fromDraw": false
+      },
+      {
+        "idea": "3Dのたこあげ。糸を引くと上がり、ゆるめると流される。突風の向きを雲の動きから読み、糸が切れないように空の層を一つずつ上っていく。",
+        "ideaEn": "3D kite flying: pull the string to climb, slacken to drift. Read gusts from the clouds and climb through layers of sky without snapping the line.",
+        "fromDraw": false
+      }
+    ],
+    "chosen": 1
+  },
+  "structure": {
+    "goal": "none",
+    "ending": "none",
+    "input": [
+      "hold",
+      "drag"
+    ]
+  },
+  "i18n": {
+    "en": {
+      "title": "Ink Ripple Tray",
+      "concept": "Each drop of ink pushes the earlier rings outward. Hold to grow tree-ring bands, drag a finger to melt them into feathers and arrows. No score and no failure: the sheet you lift off the water becomes a fan or a lantern that stays with you.",
+      "howToPlay": "Press the water to drop ink; hold to spread rings; drag to stir. Press \"Lay paper\" to lift the pattern and turn it into a keepsake.",
+      "libraryDecision": "No shelf library. The pattern is drawn by a dedicated WebGL shader that works backwards, per pixel, through every drop and stroke in order; adding PixiJS or three.js would not make the lines crisper or the touch better.",
+      "soundDecision": "No BGM, sound effects only. Drops sound like water plinks and climb a scale with each new ring while you hold; stirring makes a soft swish that follows your speed. A quiet surface where only your own sounds ring keeps attention on the feel of dropping and stirring."
+    }
+  },
+  "createdAt": "2026-12-04T12:07:38+09:00",
+  "specVersion": 11,
+  "maker": "claude",
+  "credits": [
+    {
+      "role": "main",
+      "name": "Claude Fable 5.2",
+      "vendor": "Anthropic",
+      "model": "claude-fable-5-2",
+      "via": "Claude Code"
+    }
+  ],
+  "generation": {
+    "pipeline": "Claude Code",
+    "trigger": "scheduled",
+    "startedAt": "2026-12-04T12:07:38+09:00",
+    "metricsFrom": "2026-12-04T03:05:47.503Z",
+    "transcript": "481a0d90-2086-43ce-a226-22ae0937d10f.jsonl",
+    "validationRuns": 6,
+    "finishedAt": "2026-12-04T12:26:51+09:00"
+  },
+  "autoTest": {
+    "passed": true,
+    "testedAt": "2026-12-04T12:26:50+09:00",
+    "version": 3,
+    "checks": [
+      {
+        "name": "容量が上限以内",
+        "ok": true,
+        "detail": "33.3KB / 200KB",
+        "nameEn": "Size within limit"
+      },
+      {
+        "name": "外部リソース・通信を使っていない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "No external resources or network calls"
+      },
+      {
+        "name": "共有ライブラリ以外のファイルを読み込んでいない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Loads no files except the shared library shelf"
+      },
+      {
+        "name": "alert/confirm/prompt/window.open を使っていない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "No alert/confirm/prompt/window.open"
+      },
+      {
+        "name": "Pointer Events でタッチ操作に対応している",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Touch input via Pointer Events"
+      },
+      {
+        "name": "長押しで文字選択・メニューが出ない指定がある",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Blocks text selection and menus on long press"
+      },
+      {
+        "name": "touch-action を指定している",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Sets touch-action"
+      },
+      {
+        "name": "日本語/英語で表示が切り替わる",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Display switches between Japanese and English"
+      },
+      {
+        "name": "Android: 描画されている",
+        "ok": true,
+        "detail": "canvas色数=1",
+        "nameEn": "Android: renders"
+      },
+      {
+        "name": "Android: タッチで開始・操作でき、画面が変化する",
+        "ok": true,
+        "detail": "canvas色数=105",
+        "nameEn": "Android: starts and responds to touch"
+      },
+      {
+        "name": "Android: 画面からはみ出さない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Android: no overflow"
+      },
+      {
+        "name": "iPhone: 描画されている",
+        "ok": true,
+        "detail": "canvas色数=1",
+        "nameEn": "iPhone: renders"
+      },
+      {
+        "name": "iPhone: タッチで開始・操作でき、画面が変化する",
+        "ok": true,
+        "detail": "canvas色数=69",
+        "nameEn": "iPhone: starts and responds to touch"
+      },
+      {
+        "name": "iPhone: 画面からはみ出さない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "iPhone: no overflow"
+      },
+      {
+        "name": "プレイ開始の合図（start）を送っている",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Sends the play \"start\" signal"
+      },
+      {
+        "name": "JavaScript エラーが出ない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "No JavaScript errors"
+      }
+    ],
+    "errors": []
+  },
+  "code": {
+    "bytes": 34150,
+    "lines": 573
+  },
+  "sound": {
+    "uses": true,
+    "idleHeard": 1,
+    "idleStarts": 20
+  },
+  "libraries": [],
+  "aiReview": {
+    "reviewer": {
+      "name": "Claude Fable 5.2",
+      "vendor": "Anthropic",
+      "model": "claude-fable-5-2"
+    },
+    "stars": 3,
+    "works": "ok",
+    "worst": "目標も上達の物差しもないので、2〜3枚作ると続ける理由がうすくなる。細くのびた先がギザギザに見えるところもある。",
+    "comment": "長押しで輪が音階といっしょに増えて前の輪を押しのけるところと、くしを一本引いただけで羽もようがそろった場面は気持ちよかった。できた一枚がうちわやしおりになるのも小さな楽しみ。ただ遊び場なので、数分で満足して終わると思う。音は自己プレイでは聞けていない。",
+    "similar": [
+      {
+        "title": "paint.toys Marbling",
+        "url": "https://paint.toys/marbling/about",
+        "similarity": "高",
+        "note": "しずくを落として、くしで引くブラウザのマーブリング。こちらは長押しで輪が音階つきで育つ、うず、紙にうつして小物になる点が違う。",
+        "note_en": "A browser marbling toy with drops and combs. Ours differs with hold-to-grow rings on a musical scale, a swirl tool, and lifting the print into a keepsake."
+      },
+      {
+        "title": "Mathematical Marbling (Lu, Jaffer, Jin 2012)",
+        "url": "https://people.csail.mit.edu/jaffer/Marbling/Mathematics",
+        "similarity": "中",
+        "note": "しずくが前のもようを押しひろげる式のルーツ。こちらは指でなぞる・うずの部分を近似で足し、スマホの遊びにした。",
+        "note_en": "The root of the formula where each drop pushes earlier ink outward. We added approximate finger strokes and swirls and shaped it into a phone toy."
+      }
+    ],
+    "research": "ウェブ検索を2回（マーブリングのアプリ、Mathematical Marbling）。スマホやiPad向けのマーブリングアプリは複数あり（Ebru、Ink Marbling、Suminagashi: Floating Ink など）、題材そのものは新しくない。英語タイトルが既存アプリと重なったので変更した。",
+    "i18n": {
+      "en": {
+        "worst": "With no goal or measure of progress, the reason to continue fades after two or three sheets. Thinly stretched tips can also look jagged.",
+        "comment": "Holding to grow rings up a scale while they shove older rings aside felt good, and so did the moment a single comb pull lined everything up into feathers. Seeing the sheet turn into a fan or bookmark is a small treat. But it is a playground: I expect a few satisfied minutes and then done. I could not hear the sound in self-play.",
+        "research": "Two web searches (marbling apps; Mathematical Marbling). Several marbling apps already exist for phones and iPads (Ebru, Ink Marbling, Suminagashi: Floating Ink, etc.), so the theme itself is not new. Our English title overlapped an existing app, so it was changed."
+      }
+    },
+    "method": "スマホ縦画面で 11 手プレイ（時間を止めて1手ずつ操作）",
+    "methodEn": "Played 11 moves on a portrait phone screen (time frozen between moves)",
+    "playLog": [
+      {
+        "step": 1,
+        "action": "tap(0.50,0.50) 120ms → wait 2300ms",
+        "note": "タップで開始。水面にしずくがいくつか落ちて、輪になった",
+        "noteEn": "Tap to start. A few drops fall on the water and turn into rings",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 2,
+        "action": "tap(0.24,0.94) 120ms → tap(0.50,0.45) 1700ms",
+        "note": "2色目をえらび、まん中を長押し。音階が上がりながら輪が増え、まわりの輪を押しのける",
+        "noteEn": "Pick the second ink and hold in the middle: rings multiply up a scale and push the neighbours away",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 3,
+        "action": "tap(0.52,0.94) 120ms → tap(0.20,0.20) 120ms → tap(0.80,0.80) 120ms → tap(0.80,0.25) 900ms",
+        "note": "4色目に変えて、すみにタップで2つ、長押しで1つ",
+        "noteEn": "Fourth ink: two taps in the corners and one short hold",
+        "image": "ai-play/step-03.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 4,
+        "action": "path(0.15,0.20→0.85,0.35→0.15,0.55→0.85,0.75) 1500ms",
+        "note": "ゆびでジグザグになぞる。輪がハートや矢じりの形にとける",
+        "noteEn": "Zigzag with a finger: rings melt into hearts and arrowheads",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 5,
+        "action": "tap(0.88,0.94) 120ms → tap(0.88,0.94) 120ms → tap(0.30,0.30) 1500ms",
+        "note": "どうぐを うず にして長押し。うずまきになるか",
+        "noteEn": "Switch the tool to Swirl and hold: does it spiral?",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 6,
+        "action": "tap(0.55,0.04) 120ms",
+        "note": "うずが強すぎた気がするので「もどす」を押す",
+        "noteEn": "The swirl felt too strong, so press Undo",
+        "image": "ai-play/step-06.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 7,
+        "action": "tap(0.88,0.94) 120ms → tap(0.88,0.94) 120ms → path(0.50,0.12→0.50,0.90) 1200ms",
+        "note": "もとにもどった。こんどは くし で上から下へなぞる",
+        "noteEn": "It went back. Now comb from top to bottom",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 8,
+        "action": "path(0.10,0.50→0.90,0.50) 1000ms",
+        "note": "くしで横にも一本。もようが羽のようにそろってきた",
+        "noteEn": "One more comb stroke sideways: the pattern lines up like feathers",
+        "image": "ai-play/step-08.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 9,
+        "action": "tap(0.78,0.04) 120ms → wait 2300ms",
+        "note": "「紙をのせる」。紙がおりてもようがうつり、小物になった",
+        "noteEn": "Lay paper: the sheet comes down, takes the pattern and becomes a keepsake",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "save",
+            "data": {
+              "n": 1,
+              "g": [
+                "data:image/jpeg;base64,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"
+              ]
+            }
+          },
+          {
+            "agf": "end"
+          }
+        ]
+      },
+      {
+        "step": 10,
+        "action": "tap(0.50,0.80) 120ms → wait 2300ms → tap(0.50,0.50) 2200ms → tap(0.88,0.94) 120ms → tap(0.88,0.94) 120ms → tap(0.60,0.50) 1600ms",
+        "note": "もう一度。色の組がかわった。長押ししてから うず でまわす",
+        "noteEn": "Again: the palette changed. Hold, then spin it with Swirl",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "save",
+            "data": {
+              "n": 1,
+              "g": [
+                "data:image/jpeg;base64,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"
+              ]
+            }
+          },
+          {
+            "agf": "end"
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 11,
+        "action": "tap(0.78,0.04) 120ms → wait 2300ms",
+        "note": "2枚目も作品に。下にこれまでの作品がならぶ",
+        "noteEn": "Second sheet done; earlier works line up below",
+        "image": "ai-play/step-11.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "save",
+            "data": {
+              "n": 1,
+              "g": [
+                "data:image/jpeg;base64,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"
+              ]
+            }
+          },
+          {
+            "agf": "end"
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "save",
+            "data": {
+              "n": 2,
+              "g": [
+                "data:image/jpeg;base64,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",
+                "data:image/jpeg;base64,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"
+              ]
+            }
+          },
+          {
+            "agf": "end"
+          }
+        ]
+      }
+    ],
+    "reviewedAt": "2026-12-04T12:26:51+09:00"
+  },
+  "publishedAt": "2026-12-04T12:26:51+09:00",
+  "metrics": {
+    "model": "claude-fable-5-2",
+    "effort": "medium",
+    "thinkingTokens": 22368,
+    "outputTokens": 34051,
+    "contextTokens": 4677332,
+    "turns": 26,
+    "toolCalls": 46,
+    "webSearches": 0,
+    "minutes": 21.1,
+    "from": "2026-12-04T03:05:47.503Z",
+    "to": "2026-12-04T03:26:51.305Z",
+    "method": "Claude Code のセッション記録から集計（企画開始〜自己採点完了）",
+    "methodEn": "Summed from the Claude Code session log (from planning to finishing the self-review)",
+    "recordedAt": "2026-12-04T12:26:51+09:00",
+    "validationRuns": 6,
+    "codeKB": 33.3
+  }
+}
