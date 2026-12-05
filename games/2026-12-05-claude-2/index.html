@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>ドカーン！おとつけ紙しばい</title>
+<style>
+html,body,canvas,*{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#1e1610;overscroll-behavior:none}
+canvas{display:block;width:100vw;height:100dvh}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+'use strict';
+for (const t of ['contextmenu', 'selectstart', 'gesturestart']) addEventListener(t, (e) => e.preventDefault(), { passive: false });
+const LANG = new URLSearchParams(location.search).get('lang') || (/^ja/i.test(navigator.language) ? 'ja' : 'en');
+const JA = LANG === 'ja';
+const tx = (a) => a[JA ? 0 : 1];
+const signal = (type, data = {}) => { try { parent.postMessage({ agf: type, ...data }, '*'); } catch (e) {} };
+const FONT = 'system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif';
+
+/* ---------- 文言 ---------- */
+const UI = {
+  title1: ['ドカーン！', 'KABOOM!'],
+  title2: ['おとつけ紙しばい', 'Sound-Effect Storytime'],
+  how: ['きみは 紙しばいの 効果音がかり。お話の とちゅうで 音を えらぶと、つづきが かわるよ。むすびは ぜんぶで 14こ！', 'You do the sound effects for my picture show. The sound you pick changes what happens next. There are 14 endings!'],
+  tap: ['タップでスタート', 'Tap to start'],
+  again: ['タップでもう一度', 'Tap to play again'],
+  ends: ['むすび', 'Endings'],
+  hintRead: ['タップで よみすすめる', 'Tap to read on'],
+  pick: ['♪ どの 音を 鳴らす？', '♪ Which sound will you play?'],
+  newEnd: ['あたらしい むすび！', 'New ending!'],
+  oldEnd: ['（まえにも 見た むすび）', '(You have seen this ending)'],
+  got: ['あつめた むすび', 'Endings found'],
+  hint: ['つぎの ヒント: ', 'Next hint: '],
+  all: ['ぜんぶ あつめた！ きみは 効果音めいじん！', 'All found! You are a sound-effect master!'],
+  endLabel: ['むすび', 'Ending'],
+  laugh: ['あはは！', 'Ha ha ha!'], gasp: ['ひえっ…', 'Eek...'], wow: ['おお〜！', 'Ooooh!'],
+  no1: ['日本一', 'No.1'], q: ['？', '?'], closed: ['きょうは おしまい', 'Show is over'],
+};
+const VN = [['むすめ', 'the girl'], ['おに', 'the ogre'], ['たぬき', 'the tanuki']];
+const LAB = [
+  [['トントン', 'Knock knock'], ['ドンドンドン！', 'BAM BAM BAM!'], ['ピンポーン', 'Ding-dong']],
+  [['ガラガラ', 'Rattle'], ['ギィィィ…', 'Creeeak...'], ['ドカーン！', 'KABOOM!']],
+  [['もぐもぐ', 'Munch munch'], ['バリボリ！', 'CRUNCH!'], ['びよ〜ん', 'Boiiing']],
+  [['ぱったん ぱったん', 'Clack clack'], ['グオー グオー', 'ZZZ... ZZZ...'], ['チャリーン', 'Cha-ching']],
+  [['キラキラ', 'Twinkle'], ['ヒュ〜 ドロドロ', 'Whooo...'], ['ジャジャーン！', 'Ta-daa!']],
+];
+const SND = [
+  [{ fx: 'knock', dur: .6, shake: 2 }, { fx: 'bang', dur: .9, shake: 14, react: 'laugh' }, { fx: 'ding', dur: 1.2, shake: 0, react: 'laugh' }],
+  [{ fx: 'slide', dur: .7, shake: 2 }, { fx: 'creak', dur: 1.4, shake: 0, react: 'gasp' }, { fx: 'boom', dur: 1.5, shake: 24, react: 'laugh' }],
+  [{ fx: 'munch', dur: .8, shake: 0 }, { fx: 'crunch', dur: .7, shake: 8, react: 'laugh' }, { fx: 'boing', dur: .9, shake: 4, react: 'laugh' }],
+  [{ fx: 'loom', dur: 1.1, shake: 0 }, { fx: 'snore', dur: 1.5, shake: 3, react: 'laugh' }, { fx: 'coin', dur: .7, shake: 0, react: 'wow' }],
+  [{ fx: 'sparkle', dur: .9, shake: 0, react: 'wow' }, { fx: 'ghost', dur: 1.9, shake: 0, react: 'gasp' }, { fx: 'fanfare', dur: 1.1, shake: 6, react: 'wow' }],
+];
+const S = {
+  i0: [['むかし むかし、雪の ふる 夜の こと。おじいさんが いろりで おもちを やいて いました。', 'Once upon a time, on a snowy night, an old man was toasting rice cakes by the fire.'],
+    ['えー、気を とりなおして。むかし むかし、雪の ふる 夜の こと。', 'Ahem. Let us try that again. Once upon a time, on a snowy night...'],
+    ['こんどこそ ちゃんと たのむよ。むかし むかし、雪の ふる 夜の こと。', 'Do it properly this time, please. Once upon a time, on a snowy night...'],
+    ['きみ、わざと やってる でしょ。……むかし むかし、雪の ふる 夜の こと。', 'You are doing this on purpose, aren\'t you. ...Once upon a time, on a snowy night...']],
+  i1: ['すると、とびらを たたく 音が します。……はい、音 おねがい！', 'Then came a knock at the door. ...Sound, please!'],
+  r1: [['「トントン」。小さくて やさしい 音です。うん、いいね。', '"Knock, knock." A small, gentle sound. Yes, lovely.'],
+    ['「ドンドンドン！」いえが ゆれて、おもちが はねました。……ちょっと 強くない？', '"BAM BAM BAM!" The house shook and the rice cakes jumped. ...Isn\'t that a bit much?'],
+    ['「ピンポーン」。……むかしばなしに チャイムは ない はずだけど。まあ、つづけよう。', '"Ding-dong." ...Old tales do not have doorbells. Well, let us go on.']],
+  l2: ['おじいさんは とびらに 手を かけました。とびらは……', 'The old man put his hand on the door. And the door went...'],
+  r2: [['「ガラガラ」。とびらは すなおに あきました。', '"Rattle." The door slid open nicely.'],
+    ['「ギィィィ……」。ぞくっと する 音です。こわい 話じゃ ないんだけどなあ。', '"Creeeak..." A shivery sound. This is not supposed to be a scary story, you know.'],
+    ['「ドカーン！」とびらは 空の かなたへ とんで いきました。……とびら、もう ないね。', '"KABOOM!" The door flew off into the sky. ...So, no more door.']],
+  v: [['そこに いたのは、白い きものの むすめ でした。', 'There stood a girl in a white kimono.'],
+    ['そこに いたのは、見上げる ほど 大きな おに でした。', 'There stood an ogre, tall as the roof.'],
+    ['そこに いたのは、にもつを かかえた たぬき でした。「おとどけものでーす」。', 'There stood a tanuki holding a parcel. "Delivery!"']],
+  l3: ['「ひとばん とめて ください」。おじいさんは やきたての おもちを だしました。{V}が ひとくち 食べると……', '"May I stay the night?" The old man served a fresh rice cake. {Vc} took a bite, and it went...'],
+  r3: [['「もぐもぐ」。「おいしい！」{V}は にっこり しました。', '"Munch munch." "Delicious!" {Vc} smiled.'],
+    ['「バリボリ！」……おもちの 音じゃ ないね。{V}は おさら ごと 食べて しまいました。', '"CRUNCH!" ...That is not a rice cake sound. {Vc} ate the plate too.'],
+    ['「びよ〜ん」。おもちは のびて のびて、へやを ひとまわり しました。', '"Boiiing." The rice cake stretched and stretched, all the way around the room.']],
+  x1: ['ドンドン、ドカーン、バリボリ。ゆれに ゆれた いえは、とうとう……', 'Bam, kaboom, crunch. The poor shaken house finally...'],
+  l4: ['その 夜ふけ。となりの へやから ふしぎな 音が きこえて きます。', 'Late that night, a strange sound came from the next room.'],
+  r4: [['「ぱったん、ぱったん」。なにかを おって いる ようです。', '"Clack, clack." It sounded like someone weaving.'],
+    ['「グオー、グオー」。……ねてるね。ぐっすり ねてるね、これ。', '"ZZZ... ZZZ..." ...Asleep. Very, very asleep.'],
+    ['「チャリーン」。お金の 音です。むかしばなしで いちばん 気に なる 音です。', '"Cha-ching." The sound of money. The most tempting sound in any old tale.']],
+  l5: ['「けっして のぞかないで」と 言われて いましたが、おじいさんは そーっと ふすまを あけました。すると……', 'He had been told "Never peek," but the old man slid the door open a crack. And then...'],
+};
+const ORDER = ['proper', 'cloth', 'tailor', 'dance', 'dream', 'nobody', 'champ', 'gold', 'plates', 'raffle', 'haunted', 'moon', 'nohouse', 'walkout'];
+const BASE = [['cloth', 'tailor', 'dance'], ['dream', 'nobody', 'champ'], ['gold', 'plates', 'raffle']];
+const EN = {
+  proper: { t: ['つるの おんがえし', 'The Grateful Crane'], h: ['ぜんぶ いちばん おとなしい 音で', 'Play the gentlest sound every time'],
+    l: [['へやには 一わの つるが いて、かがやく ぬのを おって いました。', 'In the room, a crane was weaving a shining cloth.'],
+      ['「たすけて いただいた つるです」。つるは ぬのを のこして、空へ かえって いきました。', '"I am the crane you once saved." She left the cloth and flew home across the sky.'],
+      ['……はじめて さいごまで ちゃんと 読めた！ ありがとう！（なみだ）', '...I finally got to read it properly, all the way to the end! Thank you! (sob)', 'cry']] },
+  cloth: { t: ['星の ぬの', 'The Starry Cloth'],
+    l: [['{V}が おって いたのは、星の ように 光る ぬの でした。', '{Vc} was weaving a cloth that shone like the stars.'],
+      ['ぬのは 高く 売れて、おじいさんは しあわせに くらしました。……{V}が はたおり？ まあ、いいか。', 'It sold for a fortune and the old man lived happily. ...Wait, {V}, weaving? Oh well.']] },
+  tailor: { t: ['おばけの ふくやさん', 'Tailor to the Ghosts'],
+    l: [['{V}が おって いたのは、おばけの 白い きもの。まどの 外には おばけの ぎょうれつ！', '{Vc} was weaving white robes for ghosts. Outside the window stood a long line of them!', 'scared'],
+      ['「つぎの かた どうぞ〜」。おみせは 大はんじょう しました。', '"Next, please!" Business was booming.']] },
+  dance: { t: ['ぱったん ダンス', 'The Loom Dance'],
+    l: [['ぱったん、ぱったん は ダンスの リズム でした！ {V}は おどりながら おって いたのです。', 'The clack-clack was a dance beat! {Vc} was weaving and dancing at once.', 'shock'],
+      ['おじいさんも つられて おどり、朝まで ぱったん ぱったん。', 'The old man joined in, and they clacked till dawn.', 'happy']] },
+  dream: { t: ['ゆめの おすそわけ', 'A Shared Dream'],
+    l: [['ねむる {V}の 上に、ゆめが キラキラ うかんで いました。', 'Above the sleeping guest, a dream floated, sparkling.'],
+      ['そっと さわると、おじいさんも おなじ ゆめの 中。おもちの 山の ゆめ でした。', 'He touched it gently and fell into the same dream: a mountain of rice cakes.', 'happy']] },
+  nobody: { t: ['だれも いない', 'Nobody There'],
+    l: [['ふとんは からっぽ。なのに いびき だけが きこえます。「グオー……」', 'The futon was empty. Yet the snoring went on. "ZZZ..."', 'scared'],
+      ['……この 話、ぼくも 知らない。こわい。きょうは ここまで！', '...I do not know this story either. I am scared. That is all for today!', 'scared']] },
+  champ: { t: ['いびき 日本一', 'Champion Snorer'],
+    l: [['「いびき 日本一、おめでとう ございます！」しんさいんが なだれこんで きました。', '"Congratulations! Loudest snore in the land!" The judges burst into the room.', 'shock'],
+      ['{V}は ねた まま ゆうしょう。トロフィーは まくらもとに おかれました。', '{Vc} won without waking up. They left the trophy by the pillow.']] },
+  gold: { t: ['こばんの 山', 'A Mountain of Gold'],
+    l: [['{V}は こばんを つんで いました。「おもちの おれいです」。', '{Vc} was stacking gold coins. "This is for the rice cake."', 'happy'],
+      ['おじいさんは 大がねもち。まいにち おもちを やいて くらしました。', 'The old man became rich and toasted rice cakes every single day.', 'happy']] },
+  plates: { t: ['一まい たりない', 'One Plate Short'],
+    l: [['「一まーい、二まーい……」{V}は おさらを かぞえて いました。', '"One plate... two plates..." {Vc} was counting plates.', 'scared'],
+      ['「……一まい たりなーい」。', '"...One is missing..."', 'scared']] },
+  raffle: { t: ['大あたり', 'Grand Prize'],
+    l: [['{V}は ふくびきを まわして いました。金の 玉が ころり！', '{Vc} was spinning a raffle drum. Out rolled a golden ball!', 'shock'],
+      ['「とくしょう、おもち 一年ぶん！」さっきの チャリーンは あたりの かねの 音 でした。', '"Grand prize: a year of rice cakes!" That cha-ching was the winner\'s bell.', 'happy']] },
+  haunted: { t: ['ほんものが 出た', 'A Real One'], h: ['ギィィィ… のあとで ヒュ〜ドロドロ', 'Creeeak... and later, Whooo...'],
+    l: [['ふすまの むこうは まっくら。……あれ？ 紙しばいの 絵が まっくろだ。', 'Beyond the door it was pitch dark. ...Huh? My picture card has gone black.', 'scared'],
+      ['いまの 「ヒュ〜ドロドロ」、きみが 鳴らしたん だよね？ ……ね？', 'That "Whooo" just now... that was you, right? ...Right?', 'scared']] },
+  moon: { t: ['月まで のびた', 'All the Way to the Moon'], h: ['びよ〜ん ＋ キラキラ', 'Boiiing + Twinkle'],
+    l: [['のびた おもちは キラキラ 光って、ふすまから 空へ、とうとう 月まで とどきました。', 'The stretchy rice cake sparkled out the door, up into the sky, all the way to the moon.', 'shock'],
+      ['月の うさぎが おもちを つたって おりて きて、みんなで おもちを 食べました。', 'The moon rabbits slid down it, and everyone ate rice cakes together.', 'happy']] },
+  nohouse: { t: ['いえが ない', 'No More House'], h: ['はじめの 3つを ぜんぶ いちばん うるさく', 'Make the first three as loud as you can'],
+    l: [['ぺしゃんこに なりました。お話は ここで おしまい。……いえが ないからね。', '...fell flat. The story ends here. ...There is no house left, you see.', 'cry']] },
+};
+EN.walkout = { t: ['おこって かえった', 'The Narrator Walks Out'], h: ['おなじ 音を なんども れんだ する', 'Mash the same sound again and again'],
+  l: [['もう！ うるさくて 読めないよ！ なんかいも 鳴らさなくて いいの！', 'Enough! I cannot read over that racket! Once is plenty!', 'shock'],
+    ['ぼく、かえる！ 紙しばいは きょうは おしまい！ ……あしたは しずかに たのむよ。', 'I am going home! No more show today! ...Tomorrow, quietly, please.', 'cry']] };
+const QUIP = [['えー、気を とりなおして。', 'Ahem. Let us try that again.'], ['こんどこそ ちゃんと たのむよ。', 'Do it properly this time, please.'], ['きみ、わざと やってる でしょ。', 'You are doing this on purpose, aren\'t you.'], ['はい、もう いっかい いくよ。', 'Right, here we go once more.']];
+const I_RE = ['むかし むかし、雪の 夜。おじいさんの いえの とびらを たたく 音が します。はい、音！', 'Once upon a time, on a snowy night, there came a knock at the old man\'s door. Sound, please!'];
+const EPI = {
+  newdoor: ['ちなみに たぬきの にもつは、あたらしい とびら でした。たすかった！', 'By the way, the tanuki\'s parcel was a brand-new door. What luck!'],
+  cold: ['ただ、とびらが ないので、みんな かぜを ひきました。ハックション！', 'But with no door, everybody caught a cold. ACHOO!'],
+  parcel: ['ちなみに たぬきの にもつは、おじいさんが たのんだ おもちの あみ でした。', 'By the way, the tanuki\'s parcel was the rice-cake grill the old man had ordered.'],
+  ogre: ['おには おもちが 気に入って、つぎの 日も 来ました。ドンドンドン！', 'The ogre loved the rice cake so much it came back the next day. BAM BAM BAM!'],
+};
+const PL_A = ['さっき 食べたよね。', 'You ate it earlier, remember?'], PL_B = ['おじいさんは だまって ふすまを しめました。', 'The old man quietly closed the door.'];
+
+/* ---------- 音 ---------- */
+let AC = null, MG = null, NB = null, OFF = 0;
+function audio() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); MG = AC.createGain(); MG.gain.value = .5; MG.connect(AC.destination); } catch (e) { AC = null; } }
+  if (AC && AC.state === 'suspended') { try { AC.resume().catch(() => {}); } catch (e) {} }
+}
+function tone(type, f0, f1, dur, vol, at = 0, vib = 0, vibHz = 6) {
+  if (!AC) return;
+  try {
+    const t = AC.currentTime + at + OFF, o = AC.createOscillator(), gn = AC.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    if (vib) { const l = AC.createOscillator(), lg = AC.createGain(); l.frequency.value = vibHz; lg.gain.value = vib; l.connect(lg); lg.connect(o.frequency); l.start(t); l.stop(t + dur + .05); }
+    gn.gain.setValueAtTime(.0001, t); gn.gain.linearRampToValueAtTime(vol, t + Math.min(.02, dur * .3)); gn.gain.exponentialRampToValueAtTime(.001, t + dur);
+    o.connect(gn); gn.connect(MG); o.start(t); o.stop(t + dur + .05);
+  } catch (e) {}
+}
+function noise(dur, vol, at, ft, f0, f1, q = 1) {
+  if (!AC) return;
+  try {
+    if (!NB) { NB = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate); const d = NB.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const t = AC.currentTime + at + OFF, s = AC.createBufferSource(), f = AC.createBiquadFilter(), gn = AC.createGain();
+    s.buffer = NB; s.loop = true; f.type = ft; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1 || f0, t + dur);
+    gn.gain.setValueAtTime(vol, t); gn.gain.exponentialRampToValueAtTime(.001, t + dur);
+    s.connect(f); f.connect(gn); gn.connect(MG); s.start(t, Math.random()); s.stop(t + dur + .05);
+  } catch (e) {}
+}
+const SFX = {
+  knock() { for (let i = 0; i < 2; i++) { tone('sine', 240, 120, .09, .5, i * .2); noise(.04, .25, i * .2, 'bandpass', 900); } },
+  bang() { for (let i = 0; i < 3; i++) { tone('sine', 120, 40, .28, .9, i * .22); noise(.14, .6, i * .22, 'lowpass', 600, 200); } },
+  ding() { tone('sine', 659, 659, 1, .32); tone('sine', 1318, 1318, .5, .07); tone('sine', 523, 523, 1.1, .32, .45); tone('sine', 1046, 1046, .5, .07, .45); },
+  slide() { for (let i = 0; i < 9; i++) noise(.035, .22, i * .05, 'bandpass', 1400 + i * 60, 0, 2); tone('sine', 160, 90, .1, .4, .48); },
+  creak() {
+    if (!AC) return;
+    try {
+      const t = AC.currentTime, o = AC.createOscillator(), f = AC.createBiquadFilter(), gn = AC.createGain(), l = AC.createOscillator(), lg = AC.createGain();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(150, t); o.frequency.linearRampToValueAtTime(290, t + .8); o.frequency.linearRampToValueAtTime(230, t + 1.4);
+      l.frequency.value = 17; lg.gain.value = 22; l.connect(lg); lg.connect(o.frequency);
+      f.type = 'bandpass'; f.frequency.value = 1100; f.Q.value = 7;
+      gn.gain.setValueAtTime(.0001, t); gn.gain.linearRampToValueAtTime(.5, t + .2); gn.gain.linearRampToValueAtTime(.35, t + 1.1); gn.gain.exponentialRampToValueAtTime(.001, t + 1.45);
+      o.connect(f); f.connect(gn); gn.connect(MG); o.start(t); l.start(t); o.stop(t + 1.5); l.stop(t + 1.5);
+    } catch (e) {}
+  },
+  boom() { noise(1.5, 1, 0, 'lowpass', 1500, 60); tone('sine', 150, 28, 1.1, .9); tone('square', 90, 30, .4, .25); },
+  munch() { for (let i = 0; i < 4; i++) { noise(.08, .4, i * .17, 'lowpass', 700, 300); tone('sine', 260, 180, .07, .15, i * .17); } },
+  crunch() { for (let i = 0; i < 3; i++) { noise(.1, .5, i * .15, 'highpass', 2200); noise(.08, .4, i * .15, 'lowpass', 400); } },
+  boing() { tone('triangle', 130, 560, .8, .45, 0, 45, 11); tone('sine', 260, 1120, .8, .1, 0, 90, 11); },
+  loom() { [0, .22, .62, .84].forEach((t, i) => { tone('square', i % 2 ? 480 : 720, i % 2 ? 380 : 560, .05, .16, t); noise(.03, .25, t, 'bandpass', 2200, 0, 3); }); },
+  snore() { for (let c = 0; c < 2; c++) { for (let j = 0; j < 12; j++) noise(.035, .45, c * .75 + j * .04, 'bandpass', 170 + j * 9, 0, 4); tone('sine', 900, 560, .28, .08, c * .75 + .5); } },
+  coin() { tone('square', 988, 988, .07, .16); tone('square', 1319, 1319, .5, .16, .07); },
+  sparkle() { [1568, 2093, 2637, 3136, 2349, 2794, 3520, 4186, 3136, 4186].forEach((f, i) => tone('sine', f, f, .3, .11, i * .07)); },
+  ghost() { tone('sine', 420, 760, 1, .28, 0, 25, 6); tone('sine', 760, 300, .9, .28, 1, 30, 6); for (let i = 0; i < 14; i++) tone('sine', 75, 55, .09, .4, .2 + i * .11); },
+  fanfare() { [[523, 0, .12], [523, .13, .12], [523, .26, .12], [784, .39, .7]].forEach(([f, t, d]) => { tone('square', f, f, d, .14, t); tone('triangle', f * 2, f * 2, d, .1, t); }); tone('square', 659, 659, .7, .09, .39); tone('square', 1047, 1047, .7, .09, .39); },
+  crash() { SFX.slide(); OFF = .35; SFX.boom(); OFF = .6; SFX.crunch(); OFF = 0; },
+  clack() { for (let i = 0; i < 2; i++) { tone('square', 1900, 1500, .05, .25, i * .26); noise(.03, .3, i * .26, 'highpass', 3000); } },
+  page() { noise(.2, .1, 0, 'bandpass', 500, 2600, 1.5); },
+  blip() { const f = 230 + Math.random() * 60; tone('triangle', f, f * .9, .035, .045); },
+  laugh() { for (let i = 0; i < 5; i++) tone('triangle', 640 - i * 35 + Math.random() * 60, 470, .07, .09, i * .1); },
+  gasp() { tone('sine', 320, 740, .22, .1); },
+  wow() { tone('triangle', 380, 620, .3, .1); tone('triangle', 480, 760, .3, .07, .05); },
+  jingle() { [784, 988, 1175, 1568].forEach((f, i) => tone('triangle', f, f, .22, .16, i * .1)); },
+  sneeze() { tone('sine', 500, 900, .25, .12); noise(.3, .6, .28, 'bandpass', 2400, 700, .8); tone('sawtooth', 300, 120, .25, .12, .28); },
+  tick() { tone('sine', 880, 660, .05, .12); },
+};
+
+/* ---------- 画面 ---------- */
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1, px = 0, py = 0, pw = 1, ph = 1, stB = 0, tbY = 0, tbH = 0, btY = 0, btH = 0, auY = 0;
+function resize() {
+  W = innerWidth || 0; H = innerHeight || 0; DPR = Math.min(2, devicePixelRatio || 1);
+  cv.width = Math.max(1, Math.round(W * DPR)); cv.height = Math.max(1, Math.round(H * DPR));
+  pw = Math.max(40, Math.min(W - 40, H * .4 * 320 / 230)); ph = pw * 230 / 320; px = (W - pw) / 2; py = 54;
+  stB = py + ph + 14; const rest = Math.max(120, H - stB);
+  tbY = stB + 6; tbH = Math.max(92, rest * .38); btY = tbY + tbH + 8; btH = Math.max(64, rest * .31); auY = btY + btH + 6;
+}
+addEventListener('resize', resize); resize();
+
+/* ---------- 状態 ---------- */
+let st = 'title', q = [], cur = null, shown = 0, typing = false, cue = -1, cueT = 0, busy = false, ch = [];
+let scene = { k: 'title', t0: 0 }, prev = null, slide = 1, pop = null, shake = 0, face = 'n', timers = [], now = 0;
+let noisy = 0, lastHit = -9, busyEnd = 0, pend = null;
+let plays = 0, seen = {}, endInfo = null, endT = 0, aud = { t: -9, kind: null }, startT = 0, blipN = 0, pressed = -1, pressT = -9;
+const after = (s, fn) => timers.push({ t: now + s, fn });
+const nSeen = () => ORDER.filter((id) => seen[id]).length, NE = ORDER.length;
+addEventListener('message', (e) => {
+  const d = e.data;
+  if (d && d.agf === 'loaded' && d.data && typeof d.data === 'object') {
+    if (Array.isArray(d.data.seen)) for (const id of d.data.seen) if (EN[id]) seen[id] = 1;
+    if (d.data.plays > plays) plays = d.data.plays | 0;
+  }
+});
+try { parent.postMessage({ agf: 'load' }, '*'); } catch (e) {}
+const persist = () => { try { parent.postMessage({ agf: 'save', data: { seen: ORDER.filter((id) => seen[id]), plays } }, '*'); } catch (e) {} };
+
+const fmt = (a) => { const v = ch[0] | 0; let s = tx(a); const n = tx(VN[v]); return s.replace(/\{V\}/g, n).replace(/\{Vc\}/g, n.charAt(0).toUpperCase() + n.slice(1)); };
+const say = (a, o = {}) => q.push({ txt: fmt(a), ...o });
+function setScene(sc, page = true) {
+  sc.t0 = now;
+  if (page) { prev = scene; slide = 0; SFX.page(); }
+  scene = sc;
+}
+function react(kind) { aud = { t: now, kind }; SFX[kind](); }
+function advance() {
+  const it = q.shift(); if (!it) return;
+  if (it.cue != null) { cue = it.cue; cueT = now; return; }
+  if (it.end) { finish(it.end); return; }
+  cur = it; shown = 0; typing = true; face = it.face || 'n';
+  if (it.scene) setScene(it.scene, it.page !== false);
+  if (it.sfx) SFX[it.sfx]();
+  if (it.shake) shake = it.shake;
+  if (it.react) react(it.react);
+}
+function start() {
+  st = 'play'; q = []; ch = []; noisy = 0; cur = null; cue = -1; busy = false; pop = null; endInfo = null; startT = now;
+  signal('start'); SFX.clack();
+  setScene({ k: 'house', fx: null }, true);
+  if (plays === 0) { say(S.i0[0]); say(S.i1); } else say([0, 1].map((j) => QUIP[(plays - 1) % 4][j] + ' ' + I_RE[j]), { face: plays % 4 === 3 ? 'shock' : 'n' });
+  q.push({ cue: 0 });
+  advance();
+}
+function endingId() {
+  const [a, b, c, d, e] = ch;
+  if (!a && !b && !c && !d && !e) return 'proper';
+  if (b === 1 && e === 1) return 'haunted';
+  if (c === 2 && e === 0) return 'moon';
+  return BASE[d][e];
+}
+function build(k, i) {
+  const fc = ['n', 'shock', 'shock'];
+  if (k === 0) { say(S.r1[i], { face: fc[i] }); say(S.l2); q.push({ cue: 1 }); }
+  else if (k === 1) {
+    say(S.r2[i], { face: ['n', 'scared', 'shock'][i] });
+    say(S.v[ch[0]], { scene: { k: 'door', d: i, vis: ch[0] }, page: false, sfx: 'tick', face: ch[0] === 1 ? 'shock' : 'n' });
+    say(S.l3, { scene: { k: 'irori', v: ch[0], m: null, cold: i === 2 } }); q.push({ cue: 2 });
+  } else if (k === 2) {
+    say(S.r3[i], { face: fc[i] });
+    if (ch[0] === 1 && ch[1] === 2 && i === 1) {
+      say(S.x1, { face: 'scared', shake: 10 });
+      say(EN.nohouse.l[0], { scene: { k: 'end', id: 'nohouse', v: ch[0] }, sfx: 'crash', shake: 26, face: 'cry', react: 'laugh' });
+      q.push({ end: 'nohouse' });
+    } else { say(S.l4, { scene: { k: 'night', s: null, cold: ch[1] === 2 } }); q.push({ cue: 3 }); }
+  } else if (k === 3) { say(S.r4[i], { face: ['n', 'n', 'happy'][i] }); say(S.l5); q.push({ cue: 4 }); }
+  else {
+    const id = endingId(), L = EN[id].l;
+    L.forEach((ln, j) => say(ln, { face: ln[2] || 'n' }));
+    if (id === 'plates') say(ch[2] === 1 ? PL_A : PL_B, { face: ch[2] === 1 ? 'shock' : 'n', react: ch[2] === 1 ? 'laugh' : null });
+    else if (!['proper', 'haunted', 'nobody'].includes(id)) {
+      if (ch[1] === 2 && ch[0] === 2) say(EPI.newdoor, { face: 'happy', react: 'wow' });
+      else if (ch[1] === 2) say(EPI.cold, { face: 'shock', sfx: 'sneeze', shake: 8, react: 'laugh' });
+      else if (ch[0] === 2) say(EPI.parcel, { face: 'happy' });
+      else if (ch[0] === 1 && ch[2] === 0) say(EPI.ogre, { face: 'shock', sfx: 'bang', shake: 12, react: 'laugh' });
+    }
+    q.push({ end: id });
+  }
+}
+function choose(i) {
+  const k = cue, s = SND[k][i]; cue = -1; busy = true; ch[k] = i; pressed = i; pressT = now;
+  SFX[s.fx](); pop = { txt: tx(LAB[k][i]), t: now, i }; shake = s.shake;
+  if (k === 0) { scene.fx = i; scene.t0 = now; }
+  else if (k === 1) setScene({ k: 'door', d: i, vis: null }, true);
+  else if (k === 2) { scene.m = i; scene.t0 = now; }
+  else if (k === 3) { scene.s = i; scene.t0 = now; }
+  else setScene({ k: 'end', id: endingId(), v: ch[0], c3: ch[2] }, true);
+  if (s.react) after(.4, () => react(s.react));
+  busyEnd = now + s.dur + .35;
+  pend = () => {
+    busy = false;
+    if (noisy >= 6 && k < 4) { q = []; const L = EN.walkout.l; say(L[0], { face: 'shock', shake: 10 }); say(L[1], { face: 'cry', scene: { k: 'end', id: 'walkout', v: ch[0] }, sfx: 'clack' }); q.push({ end: 'walkout' }); }
+    else build(k, i);
+    advance();
+  };
+}
+function finish(id) {
+  st = 'end'; endT = now; endInfo = { id, isNew: !seen[id] }; seen[id] = 1; plays++;
+  const rest = ORDER.filter((x) => !seen[x]);
+  endInfo.hint = rest.length ? rest[plays % rest.length] : null;
+  persist(); signal('end'); if (endInfo.isNew) SFX.jingle();
+}
+function hintText(id) {
+  const e = EN[id]; if (e.h) return tx(e.h);
+  for (let d = 0; d < 3; d++) for (let f = 0; f < 3; f++) if (BASE[d][f] === id) return tx(LAB[3][d]) + (JA ? ' ＋ ' : ' + ') + tx(LAB[4][f]);
+  return '';
+}
+
+/* ---------- 入力 ---------- */
+function btnRect(i) { const gap = 8, w = (W - 16 - gap * 2) / 3; return [8 + i * (w + gap), btY, w, btH]; }
+cv.addEventListener('pointerdown', (e) => {
+  e.preventDefault(); audio();
+  const x = e.clientX, y = e.clientY;
+  if (st === 'title') { start(); return; }
+  if (st === 'end') { if (now - endT > .7) start(); return; }
+  if (busy) {
+    if (pressed >= 0 && pop && now < busyEnd - .15 && now - lastHit > .1) {
+      const [bx, by, bw, bh] = btnRect(pressed);
+      if (x >= bx && x <= bx + bw && y >= by - 4 && y <= by + bh + 4) { const k = ch.length - 1, sd = SND[k][pressed]; lastHit = now; noisy++; busyEnd = now + Math.min(sd.dur, .8) + .35; SFX[sd.fx](); pop.t = now; pop.n = (pop.n || 0) + 1; shake = Math.max(shake, sd.shake * .7 + 5); pressT = now; if (noisy % 2 === 0) react('laugh'); if (k < 4 && scene.k !== 'end') scene.t0 = now; }
+    }
+    return;
+  }
+  if (cue >= 0) {
+    if (now - cueT < .25) return;
+    for (let i = 0; i < 3; i++) { const [bx, by, bw, bh] = btnRect(i); if (x >= bx && x <= bx + bw && y >= by - 4 && y <= by + bh + 4) { choose(i); return; } }
+    return;
+  }
+  if (typing) { shown = cur.txt.length; typing = false; return; }
+  advance();
+}, { passive: false });
+
+/* ---------- 描画の道具 ---------- */
+const SK = '#f2c9a0';
+const R = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+const C = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, Math.max(0, r), 0, 7); g.fill(); };
+const E = (x, y, rx, ry, c, rot = 0) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, Math.max(0, rx), Math.max(0, ry), rot, 0, 7); g.fill(); };
+const P = (p, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.closePath(); g.fill(); };
+const Ln = (p, c, w) => { g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke(); };
+const RR = (x, y, w, h, r, c) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
+function burst(x, y, r1, r2, n, c, rot = 0) { g.fillStyle = c; g.beginPath(); for (let i = 0; i < n * 2; i++) { const a = rot + i * Math.PI / n, r = i % 2 ? r2 : r1; g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } g.closePath(); g.fill(); }
+function star(x, y, r, c, tw = 1) { burst(x, y, r * tw, r * .35 * tw, 4, c, 0); }
+function heart(x, y, r, c) { C(x - r * .5, y, r * .6, c); C(x + r * .5, y, r * .6, c); P([x - r * 1.05, y + r * .25, x + r * 1.05, y + r * .25, x, y + r * 1.4], c); }
+function txt(s, x, y, size, c, al = 'center', wt = 700, maxW = 0) {
+  g.font = `${wt} ${size}px ${FONT}`;
+  if (maxW) { const m = g.measureText(s).width; if (m > maxW) { size = Math.max(8, size * maxW / m); g.font = `${wt} ${size}px ${FONT}`; } }
+  g.textAlign = al; g.textBaseline = 'middle'; g.fillStyle = c; g.fillText(s, x, y);
+}
+function wrap(s, maxW) {
+  const out = []; let line = '';
+  if (JA) {
+    for (const chr of s) {
+      if (line && g.measureText(line + chr).width > maxW && !'、。！？」）…ー〜っゃゅょ '.includes(chr)) { const sp = line.lastIndexOf(' '); if (sp > 0 && sp >= line.length - 5) { out.push(line.slice(0, sp)); line = line.slice(sp + 1); } else { out.push(line); line = ''; } }
+      if (!line && chr === ' ') continue;
+      line += chr;
+    }
+    if (line) out.push(line); return out;
+  }
+  for (const tk of s.split(' ')) {
+    const t = line ? line + ' ' + tk : tk;
+    if (g.measureText(t).width <= maxW || !line) {
+      if (!line && g.measureText(tk).width > maxW) { let a = ''; for (const chr of tk) { if (g.measureText(a + chr).width > maxW && a) { out.push(a); a = ''; } a += chr; } line = a; }
+      else line = t;
+    } else { out.push(line); line = tk; }
+  }
+  if (line) out.push(line); return out;
+}
+function eyes(x, y, d, mood, col = '#222') {
+  g.strokeStyle = col; g.lineWidth = 1.6; g.lineCap = 'round';
+  for (const s of [-1, 1]) {
+    const ex = x + s * d; g.beginPath();
+    if (mood === 1) { g.arc(ex, y + 1, 2.5, Math.PI, 0); g.stroke(); }
+    else if (mood === 2) { g.moveTo(ex - 2.5, y); g.lineTo(ex + 2.5, y); g.stroke(); }
+    else if (mood === 3) { C(ex, y, 3.3, '#fff'); C(ex, y, 1.4, '#222'); }
+    else C(ex, y, 1.7, col);
+  }
+}
+function oldMan(x, y, s, mood = 0) {
+  g.save(); g.translate(x, y); g.scale(s, s);
+  P([-13, 0, 13, 0, 9, -26, -9, -26], '#5f7a4c'); R(-9.5, -13, 19, 3, '#34452a');
+  C(0, -34, 10, SK); E(0, -27, 7.5, 6, '#fff'); C(0, -31, 1.8, '#e3a585');
+  eyes(0, -36, 4, mood); R(-7, -41.5, 5, 2, '#fff'); R(2, -41.5, 5, 2, '#fff');
+  if (mood === 3) E(0, -27, 2.5, 3, '#7a3a2a');
+  g.restore();
+}
+const VIS = [
+  (m) => { RR(-11, -47, 22, 36, 8, '#1d1d28'); P([-12, 0, 12, 0, 8, -27, -8, -27], '#fdfdff'); P([-12, 0, 12, 0, 11, -5, -11, -5], '#cfe0ff'); R(-8.5, -19, 17, 5, '#d6453d'); C(0, -36, 9, SK); g.fillStyle = '#1d1d28'; g.beginPath(); g.arc(0, -38, 9.6, Math.PI, 0); g.fill(); eyes(0, -35, 3.6, m); C(-6, -32, 1.8, 'rgba(255,120,120,.5)'); C(6, -32, 1.8, 'rgba(255,120,120,.5)'); },
+  (m) => { RR(-17, -40, 34, 40, 8, '#d8442f'); R(-17, -15, 34, 15, '#f2c230'); for (let i = 0; i < 4; i++) P([-15 + i * 8, -15, -10 + i * 8, -15, -12.5 + i * 8, -6], '#3a2a1a'); P([-10, -61, -6, -75, -2, -63], '#f7e08a'); P([10, -61, 6, -75, 2, -63], '#f7e08a'); C(0, -50, 15, '#d8442f'); C(-13, -57, 5, '#222'); C(13, -57, 5, '#222'); C(0, -64, 4, '#222'); eyes(0, -52, 5.5, m === 0 ? 3 : m); R(-6, -44, 12, 3, '#5a1a10'); P([-5, -44, -2, -44, -3.5, -39], '#fff'); P([2, -44, 5, -44, 3.5, -39], '#fff'); },
+  (m) => { E(0, -16, 15, 16, '#8a5a34'); E(0, -13, 9, 10, '#ecd6a8'); C(-9, -48, 4, '#8a5a34'); C(9, -48, 4, '#8a5a34'); C(0, -38, 12, '#8a5a34'); E(-5, -38, 5, 4, '#3a2616'); E(5, -38, 5, 4, '#3a2616'); eyes(0, -38, 5, m, '#fff'); C(0, -33, 2, '#222'); g.fillStyle = '#2f7d4f'; g.beginPath(); g.arc(0, -44, 11, Math.PI, 0); g.fill(); R(-2, -46, 16, 3, '#2f7d4f'); R(9, -24, 14, 12, '#c9a36a'); R(15, -24, 2, 12, '#a07a40'); },
+];
+const VS = [1, .86, 1];
+function visitor(v, x, y, s, mood = 0, rot = 0) { g.save(); g.translate(x, y); g.rotate(rot); g.scale(s * VS[v], s * VS[v]); VIS[v](mood); g.restore(); }
+function ghost(x, y, s) { g.save(); g.translate(x, y); g.scale(s, s); C(0, -10, 10, '#fff'); R(-10, -10, 20, 13, '#fff'); for (const d of [-6.7, 0, 6.7]) C(d, 3, 3.4, '#fff'); C(-3.5, -11, 1.6, '#223'); C(3.5, -11, 1.6, '#223'); E(0, -6, 2, 2.6, '#223'); g.restore(); }
+function snow(n, t, x0 = 0, y0 = 0, w = 320, h = 230) { for (let i = 0; i < n; i++) { const x = x0 + ((i * 73.7 + Math.sin(t * .7 + i) * 6 + t * 4) % w + w) % w, y = y0 + (i * 41.3 + t * (14 + i % 5 * 4)) % h; C(x, y, 1.2 + i % 3 * .5, 'rgba(255,255,255,.85)'); } }
+function room(wall, floor) { R(0, 0, 320, 230, wall); R(0, 0, 320, 12, 'rgba(60,40,20,.55)'); R(0, 186, 320, 44, floor); for (let i = 1; i < 6; i++) R(i * 54, 186, 1, 44, 'rgba(0,0,0,.12)'); }
+function futon(v, sleeping) {
+  RR(150, 184, 150, 30, 8, '#eef2ff'); E(196, 192, 17, 7, '#fff');
+  if (sleeping) visitor(v, 262, 190, 1.5, 2, -Math.PI / 2);
+  RR(214, 172, 86, 38, 10, '#d66a5a'); for (let i = 0; i < 3; i++) C(232 + i * 24, 191, 4, '#f3b0a0');
+}
+function confetti(t, n = 26) { const cs = ['#ff5a5a', '#ffd24a', '#5ac8ff', '#7be07b', '#ff8ad8']; for (let i = 0; i < n; i++) { const x = (i * 53.3 + Math.sin(t * 2 + i) * 8) % 320, y = (i * 37.1 + t * (30 + i % 4 * 9)) % 230; g.save(); g.translate(x, y); g.rotate(t * 3 + i); R(-3, -1.5, 6, 3, cs[i % 5]); g.restore(); } }
+function skyNight() { const gr = g.createLinearGradient(0, 0, 0, 230); gr.addColorStop(0, '#0f1a3a'); gr.addColorStop(1, '#34467c'); g.fillStyle = gr; g.fillRect(0, 0, 320, 230); }
+function snowGround() { E(80, 206, 180, 34, '#dfe7fa'); E(260, 210, 160, 32, '#eef2ff'); R(0, 208, 320, 22, '#eef2ff'); }
+function fire(x, y, s, t) { const f = Math.sin(t * 12) * 3 * s; P([x - 10 * s, y, x + 10 * s, y, x, y - 28 * s + f], '#ff8a2a'); P([x - 6 * s, y, x + 6 * s, y, x, y - 16 * s + f], '#ffd24a'); }
+
+const WH = 'rgba(255,255,255,.92)';
+const ICON = [
+  [() => { RR(-7, -11, 14, 22, 2, WH); C(3, 1, 1.6, 'rgba(0,0,0,.4)'); Ln([11, -6, 15, -9], WH, 2); Ln([12, 0, 17, 0], WH, 2); Ln([11, 6, 15, 9], WH, 2); },
+    () => { burst(0, 0, 14, 6, 7, WH, .2); },
+    () => { g.fillStyle = WH; g.beginPath(); g.arc(0, -1, 8, Math.PI, 0); g.lineTo(11, 7); g.lineTo(-11, 7); g.closePath(); g.fill(); C(0, 10, 2.5, WH); }],
+  [() => { RR(-13, -10, 11, 20, 1, WH); g.strokeStyle = WH; g.lineWidth = 2; g.strokeRect(1, -10, 11, 20); },
+    () => { g.strokeStyle = WH; g.lineWidth = 2; g.strokeRect(-11, -11, 14, 22); P([3, -11, 12, -7, 12, 13, 3, 11], WH); },
+    () => { C(-1, 3, 9, WH); Ln([4, -5, 9, -10], WH, 2.5); star(11, -12, 6, '#ffe98a'); }],
+  [() => { E(0, 2, 12, 8, WH); eyes(0, 1, 4, 1, 'rgba(0,0,0,.55)'); },
+    () => { g.fillStyle = WH; g.beginPath(); g.arc(0, 0, 11, .6, 5.7); g.lineTo(3, -3); g.lineTo(7, 0); g.lineTo(3, 3); g.closePath(); g.fill(); P([12, -9, 16, -6, 12, -4], WH); P([13, 5, 17, 8, 12, 9], WH); },
+    () => { Ln([-6, 11, 6, 7, -6, 3, 6, -1, -6, -5, 6, -9], WH, 2.5); C(0, -12, 3, WH); }],
+  [() => { g.strokeStyle = WH; g.lineWidth = 2; for (const d of [-8, -3, 3, 8]) { g.beginPath(); g.moveTo(d, -11); g.lineTo(d, 11); g.stroke(); g.beginPath(); g.moveTo(-11, d); g.lineTo(11, d); g.stroke(); } },
+    () => { txt('Z', -5, 3, 18, WH, 'center', 900); txt('z', 8, -6, 13, WH, 'center', 900); },
+    () => { E(0, 0, 8, 12, WH); R(-2.5, -3, 5, 6, 'rgba(0,0,0,.35)'); }],
+  [() => { star(-3, 2, 10, WH); star(8, -8, 5, WH); },
+    () => { ghost(0, 8, 1); },
+    () => { P([-11, -3, -2, -3, 10, -10, 10, 10, -2, 3, -11, 3], WH); Ln([13, -6, 17, -8], WH, 2); Ln([14, 0, 18, 0], WH, 2); Ln([13, 6, 17, 8], WH, 2); }],
+];
+/* ---------- 場面 ---------- */
+const SC = {
+  title(sc, a, t) {
+    R(0, 0, 320, 230, '#f7ecd0'); g.strokeStyle = '#d6453d'; g.lineWidth = 4; g.strokeRect(8, 8, 304, 214);
+    burst(160, 88, 96 + Math.sin(t * 3) * 4, 58, 12, '#ffd24a', t * .1);
+    g.save(); g.translate(160, 88); g.rotate(-.08); g.scale(1 + Math.sin(t * 4) * .03, 1 + Math.sin(t * 4) * .03);
+    g.lineJoin = 'round'; g.font = `900 46px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.strokeStyle = '#fff'; g.lineWidth = 8;
+    const s1 = tx(UI.title1); let sz = 46; const m = g.measureText(s1).width; if (m > 250) { sz = 46 * 250 / m; g.font = `900 ${sz}px ${FONT}`; }
+    g.strokeText(s1, 0, 0); g.fillStyle = '#d6453d'; g.fillText(s1, 0, 0); g.restore();
+    txt(tx(UI.title2), 160, 172, 26, '#3a2616', 'center', 900, 280);
+    txt('♪', 40, 190 + Math.sin(t * 3) * 4, 22, '#2f8f7a'); txt('♪', 282, 186 + Math.sin(t * 3 + 2) * 4, 22, '#8a4fc0'); txt('♫', 44, 40 + Math.sin(t * 3 + 1) * 3, 18, '#e0562a'); txt('♫', 280, 40 + Math.sin(t * 3 + 4) * 3, 18, '#2f8f7a');
+  },
+  house(sc, a, t) {
+    skyNight(); C(262, 38, 15, '#ffeeb0'); C(255, 34, 13, '#131f42'); snowGround();
+    const sh = sc.fx === 1 && a < 1 ? Math.sin(a * 60) * 5 * (1 - a) : 0;
+    g.save(); g.translate(sh, sc.fx === 1 && a < 1 ? Math.abs(Math.sin(a * 40)) * -3 * (1 - a) : 0);
+    R(108, 126, 104, 82, '#6b4a2e'); P([90, 130, 230, 130, 198, 76, 122, 76], '#9a7a44'); P([116, 88, 204, 88, 198, 76, 122, 76], '#fff'); E(160, 77, 39, 8, '#fff');
+    R(120, 144, 28, 24, '#ffd870'); R(133, 144, 2, 24, '#6b4a2e'); R(120, 155, 28, 2, '#6b4a2e'); R(166, 148, 30, 60, '#3a2616'); C(190, 180, 2, '#c9a36a');
+    if (sc.fx === 2) { R(200, 166, 8, 11, '#eee'); C(204, 171, 2.4, a % .4 < .2 ? '#ffd24a' : '#f08a2a'); }
+    g.restore();
+    C(134, 156, 26, 'rgba(255,216,112,.15)');
+    if (sc.fx === 0 && a < 1) for (let i = 0; i < 2; i++) { g.strokeStyle = `rgba(255,255,255,${1 - a})`; g.lineWidth = 2; g.beginPath(); g.arc(181, 176, 22 + i * 9 + a * 10, -1, .6); g.stroke(); }
+    if (sc.fx === 1 && a < 1) for (let i = 0; i < 8; i++) { const an = i * .785, r = 70 + a * 40; Ln([160 + Math.cos(an) * r, 140 + Math.sin(an) * r * .7, 160 + Math.cos(an) * (r + 14), 140 + Math.sin(an) * (r + 14) * .7], `rgba(255,220,90,${1 - a})`, 3); }
+    if (sc.fx === 2 && a < 1.4) for (let i = 0; i < 3; i++) { const r = ((a * 30 + i * 12) % 40); g.strokeStyle = `rgba(255,210,74,${1 - r / 40})`; g.lineWidth = 2; g.beginPath(); g.arc(204, 171, r, 0, 7); g.stroke(); }
+    snow(44, t);
+  },
+  door(sc, a, t) {
+    R(0, 0, 320, 230, '#d9c7a0'); R(0, 0, 320, 12, 'rgba(60,40,20,.55)'); R(0, 190, 320, 40, '#9a7a52');
+    R(104, 30, 112, 162, '#4a3220'); R(112, 38, 96, 154, '#17224a');
+    g.save(); g.beginPath(); g.rect(112, 38, 96, 154); g.clip(); snow(16, t, 112, 38, 96, 154); E(160, 196, 62, 12, '#e8eefc');
+    if (sc.d === 2) { const dx = 150 + a * 16, dy = 100 - a * 24, s = Math.max(.15, 1 - a * .4); if (a < 2.4) { g.save(); g.translate(dx, dy); g.rotate(a * 7); R(-8 * s, -13 * s, 16 * s, 26 * s, '#b98f5a'); g.restore(); } else star(186, 52, 6, '#ffe98a', .7 + Math.sin(t * 8) * .3); }
+    g.restore();
+    if (sc.vis != null) { const p = Math.min(1, a / .25); visitor(sc.vis, 160, 192, 1.75 * (0.9 + .1 * p), 0); }
+    else { E(160, 150, 24, 40, 'rgba(8,10,30,.8)'); C(160, 104, 15, 'rgba(8,10,30,.8)'); txt(tx(UI.q), 160, 146 + Math.sin(t * 4) * 2, 34, '#ffe98a', 'center', 900); }
+    if (sc.d === 0) { R(30, 38, 80, 154, '#b98f5a'); g.strokeStyle = '#8a6436'; g.lineWidth = 1.5; for (let i = 1; i < 4; i++) { g.beginPath(); g.moveTo(30 + i * 20, 38); g.lineTo(30 + i * 20, 192); g.stroke(); } for (let i = 1; i < 5; i++) { g.beginPath(); g.moveTo(30, 38 + i * 31); g.lineTo(110, 38 + i * 31); g.stroke(); } }
+    if (sc.d === 1) { const o = Math.min(1, a / 1.2) * 50; P([208, 38, 216 + o, 46 + o * .2, 216 + o, 206, 208, 192], '#5a3d28'); C(212 + o * .8, 120, 2.6, '#c9a36a'); R(0, 0, 320, 230, 'rgba(50,10,80,.32)'); g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 1; for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(0, 12); g.lineTo(50 - i * 12, 12 + i * 14); g.stroke(); } for (const r of [16, 30, 44]) { g.beginPath(); g.arc(0, 12, r, 0, 1.4); g.stroke(); } }
+    if (sc.d === 2) { for (const [x, y] of [[108, 36], [212, 36], [106, 120], [214, 110], [160, 30]]) C(x, y, 13, 'rgba(25,15,8,.55)'); for (let i = 0; i < 6; i++) { const yy = 70 - ((a * 22 + i * 17) % 70); C(110 + i * 20, 30 + yy, 9 + i % 3 * 3, `rgba(110,110,110,${.2 + yy / 200})`); } }
+    oldMan(52, 210, 1.8, sc.d ? 3 : 0);
+  },
+  irori(sc, a, t) {
+    R(0, 0, 320, 230, '#cdb88f'); R(0, 0, 320, 14, '#5a3d28'); R(0, 152, 320, 78, '#a07c50'); for (let i = 1; i < 6; i++) R(i * 54, 152, 1, 78, 'rgba(0,0,0,.12)');
+    Ln([160, 14, 160, 122], '#3a2a1a', 2); E(160, 130, 13, 10, '#2a2a2a'); Ln([150, 124, 160, 116, 170, 124], '#2a2a2a', 2);
+    RR(112, 172, 96, 40, 6, '#4a3626'); E(160, 192, 38, 11, '#8a8580'); fire(160, 194, 1, t);
+    const big = sc.m === 1 || sc.m === 2;
+    oldMan(58, 204, 1.9, big ? 3 : sc.m === 0 ? 1 : 0);
+    visitor(sc.v, 262, 204, 1.9, sc.m === 0 ? 1 : 0);
+    const hy = 204 + [-36, -43, -38][sc.v] * 1.9;
+    if (sc.cold) { R(0, 0, 320, 230, 'rgba(120,160,255,.14)'); snow(16, t); }
+    if (sc.m == null) { E(222, 176, 14, 4.5, '#e9e2d2'); E(222, 171, 9, 6, '#fff'); }
+    if (sc.m === 0) { E(222, 176, 14, 4.5, '#e9e2d2'); for (let i = 0; i < 3; i++) { const yy = (a * 24 + i * 22) % 60; heart(262 + Math.sin(a * 3 + i * 2) * 14, hy - 26 - yy, 5, `rgba(240,90,120,${1 - yy / 60})`); } }
+    if (sc.m === 1) { const p = Math.min(1, a / .5); for (let i = 0; i < 9; i++) { const an = i * .7 + .3, r = p * (30 + i % 3 * 12); const x = 250 + Math.cos(an) * r, y = hy + 8 + Math.sin(an) * r + p * p * 14; g.save(); g.translate(x, y); g.rotate(i + a * 3); P([-5, -3, 5, -2, 0, 5], i % 2 ? '#e9e2d2' : '#9fc0e8'); g.restore(); } }
+    if (sc.m === 2) {
+      const pts = [[250, hy + 10], [214, 70], [150, 34], [70, 40], [22, 90], [40, 140], [110, 150], [200, 120], [290, 70], [300, 30]];
+      for (const [col, w] of [['#d9cdb4', 14], ['#fff', 11]]) { g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'; g.setLineDash([Math.min(1, a / 1) * 900, 9999]); g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length - 1; i++) { const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2 + Math.sin(t * 5 + i) * 3; g.quadraticCurveTo(pts[i][0], pts[i][1] + Math.sin(t * 5 + i) * 3, mx, my); } g.stroke(); g.setLineDash([]); }
+    }
+  },
+  night(sc, a, t) {
+    R(0, 0, 320, 230, '#1c2038'); R(0, 190, 320, 40, '#2a2a44');
+    const gr = g.createRadialGradient(215, 115, 20, 215, 115, 170); gr.addColorStop(0, 'rgba(255,220,130,.35)'); gr.addColorStop(1, 'rgba(255,220,130,0)'); g.fillStyle = gr; g.fillRect(0, 0, 320, 230);
+    R(128, 30, 174, 164, '#3a2a1c'); R(136, 38, 158, 150, '#f5e2a8');
+    g.save(); g.beginPath(); g.rect(136, 38, 158, 150); g.clip();
+    const D = 'rgba(70,50,30,.78)';
+    if (sc.s == null) { txt(tx(UI.q), 215, 112 + Math.sin(t * 3) * 3, 60, 'rgba(70,50,30,.35)', 'center', 900); for (let i = 0; i < 3; i++) { g.strokeStyle = 'rgba(70,50,30,.3)'; g.lineWidth = 2; g.beginPath(); for (let x = 0; x < 40; x += 4) g.lineTo(150 + i * 50 + x, 160 + Math.sin(t * 6 + x * .4 + i) * 4); g.stroke(); } }
+    if (sc.s === 0) { const b = Math.sin(t * 9) * 9; R(196, 96, 84, 7, D); R(200, 96, 6, 92, D); R(270, 96, 6, 92, D); R(196, 128 + b, 84, 5, D); for (let i = 0; i < 9; i++) R(210 + i * 7, 103, 1.5, 85, D); C(170, 112, 12, D); P([154, 188, 188, 188, 182, 124, 160, 124], D); P([176, 134, 204, 128 + b, 204, 134 + b, 178, 142], D); }
+    if (sc.s === 1) { E(215, 190, 64, 26 + Math.sin(t * 2.6) * 4, D); C(160, 176, 13, D); for (let i = 0; i < 3; i++) { const yy = (t * 14 + i * 20) % 60; txt('Z', 180 + i * 16 + yy * .3, 140 - yy, 16 + i * 6, `rgba(70,50,30,${.9 - yy / 70})`, 'center', 900); } }
+    if (sc.s === 2) { for (let i = 0; i < 4; i++) { const hh = (i + 2) * 13; R(206 + i * 21, 188 - hh, 17, hh, D); for (let j = 1; j < i + 2; j++) R(206 + i * 21, 188 - j * 13, 17, 1, '#f5e2a8'); } C(170, 120, 12, D); P([152, 188, 190, 188, 183, 132, 159, 132], D); for (let i = 0; i < 5; i++) star(200 + i * 20, 80 + (i * 37 % 60), 5, '#f2b21a', .5 + Math.abs(Math.sin(t * 5 + i * 1.7)) * .7); }
+    g.restore();
+    g.strokeStyle = '#b89858'; g.lineWidth = 1.5; for (let i = 1; i < 4; i++) { g.beginPath(); g.moveTo(136 + i * 39.5, 38); g.lineTo(136 + i * 39.5, 188); g.stroke(); } for (let i = 1; i < 4; i++) { g.beginPath(); g.moveTo(136, 38 + i * 37.5); g.lineTo(294, 38 + i * 37.5); g.stroke(); }
+    R(26, 186, 6, 16, '#eee'); fire(29, 186, .35, t); C(29, 180, 18, 'rgba(255,200,90,.12)');
+    oldMan(74 + (sc.cold ? Math.sin(t * 40) * 1.2 : 0), 212, 1.9, sc.s == null ? 0 : 3);
+    if (sc.cold) snow(16, t);
+  },
+  end(sc, a, t) { END[sc.id](sc.v, a, t, sc); },
+};
+const END = {
+  proper(v, a, t) {
+    const gr = g.createLinearGradient(0, 0, 0, 230); gr.addColorStop(0, '#9fd0ff'); gr.addColorStop(.6, '#ffe6c0'); gr.addColorStop(1, '#ffb7a0'); g.fillStyle = gr; g.fillRect(0, 0, 320, 230);
+    C(250, 170, 30, '#fff7d0'); snowGround();
+    const x = 170 + Math.sin(t * .7) * 26, y = 66 + Math.sin(t * 1.4) * 7, f = Math.sin(t * 7);
+    P([x - 6, y, x + 12, y, x + 6, y - 34 * f, x - 16, y - 26 * f], '#fff'); P([x - 16, y - 26 * f, x + 6, y - 34 * f, x - 2, y - 40 * f], '#222');
+    E(x, y, 24, 8, '#fff'); Ln([x + 20, y - 2, x + 40, y - 12], '#fff', 5); C(x + 42, y - 13, 5, '#fff'); C(x + 43, y - 17, 2.4, '#d6453d'); P([x + 46, y - 14, x + 58, y - 11, x + 46, y - 10], '#e0a030'); Ln([x - 22, y + 2, x - 44, y + 8], '#333', 2); C(x + 43, y - 13, 1, '#222');
+    oldMan(70, 210, 1.9, 1);
+    const cg = g.createLinearGradient(92, 0, 150, 0); cg.addColorStop(0, '#ffd24a'); cg.addColorStop(.5, '#ff8ad8'); cg.addColorStop(1, '#7ac8ff'); g.fillStyle = cg; g.beginPath(); g.moveTo(92, 168); for (let i = 0; i <= 10; i++) g.lineTo(92 + i * 6, 168 + Math.sin(t * 4 + i * .8) * 3); for (let i = 10; i >= 0; i--) g.lineTo(92 + i * 6, 196 + Math.sin(t * 4 + i * .8) * 3); g.fill();
+    for (let i = 0; i < 4; i++) star(100 + i * 16, 176 + (i % 2) * 10, 4, '#fff', .5 + Math.abs(Math.sin(t * 5 + i)) * .7);
+  },
+  cloth(v, a, t) {
+    room('#cdb88f', '#a07c50');
+    const cg = g.createLinearGradient(0, 40, 320, 120); cg.addColorStop(0, '#3a2a8a'); cg.addColorStop(.5, '#8a4fc0'); cg.addColorStop(1, '#2a3a9a'); g.fillStyle = cg; g.beginPath(); g.moveTo(20, 40); for (let i = 0; i <= 28; i++) g.lineTo(20 + i * 10, 40 + Math.sin(t * 3 + i * .5) * 5); for (let i = 28; i >= 0; i--) g.lineTo(20 + i * 10, 112 + Math.sin(t * 3 + i * .5 + 1) * 6); g.fill();
+    for (let i = 0; i < 14; i++) star(34 + i * 20, 56 + (i * 29 % 44), 5, i % 3 ? '#ffe98a' : '#fff', .4 + Math.abs(Math.sin(t * 4 + i * 1.3)) * .8);
+    oldMan(70, 212, 1.9, 1); visitor(v, 246, 212, 1.9, 1);
+  },
+  tailor(v, a, t) {
+    R(0, 0, 320, 230, '#232846'); R(0, 190, 320, 40, '#2e3358');
+    R(150, 30, 160, 110, '#4a3220'); R(156, 36, 148, 98, '#0f1a3a');
+    g.save(); g.beginPath(); g.rect(156, 36, 148, 98); g.clip(); for (let i = 0; i < 4; i++) ghost(180 + i * 38 - (t * 8 % 38), 110 + Math.sin(t * 3 + i) * 6, 1.3); g.restore();
+    P([100, 60, 140, 60, 150, 84, 138, 88, 136, 150, 104, 150, 102, 88, 90, 84], '#fff'); Ln([96, 58, 144, 58], '#8a6436', 3); Ln([120, 58, 120, 44], '#8a6436', 2);
+    ghost(200 + Math.sin(t * 2) * 6, 196 + Math.sin(t * 4) * 4, 1.8);
+    visitor(v, 110, 214, 1.8, 1); oldMan(34, 214, 1.6, 3);
+  },
+  dance(v, a, t) {
+    R(0, 0, 320, 230, '#2a1a4a'); R(0, 190, 320, 40, '#3d2a66');
+    const cs = ['rgba(255,90,90,.3)', 'rgba(90,200,255,.3)', 'rgba(255,220,80,.3)']; for (let i = 0; i < 3; i++) { const bx = 60 + i * 100 + Math.sin(t * 2 + i * 2) * 50; P([160, 22, bx - 40, 230, bx + 40, 230], cs[i]); }
+    C(160, 24, 14, '#ddd'); for (let i = 0; i < 6; i++) C(160 + Math.cos(t * 3 + i) * 9, 24 + Math.sin(t * 2 + i * 2) * 9, 2, '#fff');
+    const b = Math.abs(Math.sin(t * 8));
+    oldMan(96, 212 - b * 16, 1.9, 1); visitor(v, 220, 212 - (1 - b) * 16, 1.9, 1);
+    for (let i = 0; i < 5; i++) txt(i % 2 ? '♪' : '♫', 30 + i * 64, 70 + Math.sin(t * 5 + i * 1.5) * 16, 22, ['#ff8ad8', '#ffd24a', '#7ac8ff'][i % 3]);
+  },
+  dream(v, a, t) {
+    R(0, 0, 320, 230, '#1c2038'); R(0, 190, 320, 40, '#2a2a44'); futon(v, true);
+    for (let i = 0; i < 3; i++) C(188 - i * 14, 160 - i * 16, 4 + i * 2.5, '#fff');
+    const by = 74 + Math.sin(t * 1.5) * 4; E(120, by, 78, 54, '#fff');
+    P([70, by + 30, 170, by + 30, 120, by - 34], '#f2e8d0'); for (let r = 0; r < 4; r++) for (let i = 0; i <= r; i++) E(120 + (i - r / 2) * 22, by - 22 + r * 15, 11, 7, '#fff'), g.strokeStyle = '#d9cdb4', g.lineWidth = 1, g.stroke();
+    for (let i = 0; i < 8; i++) star(60 + i * 17, by - 30 + (i * 31 % 60), 5, '#ffd24a', .4 + Math.abs(Math.sin(t * 4 + i * 1.3)) * .8);
+    oldMan(40, 214, 1.7, 2);
+  },
+  nobody(v, a, t) {
+    R(0, 0, 320, 230, '#141628'); R(0, 190, 320, 40, '#1e2038'); RR(150, 184, 150, 30, 8, '#c9d0e8'); E(196, 192, 17, 7, '#e6eaf8'); RR(214, 186, 86, 24, 8, '#8a4a44');
+    for (let i = 0; i < 3; i++) { const yy = (t * 14 + i * 22) % 66; txt('Z', 200 + i * 18 + yy * .3, 160 - yy, 18 + i * 7, `rgba(190,200,255,${.9 - yy / 75})`, 'center', 900); }
+    oldMan(62 + Math.sin(t * 30) * 1.2, 214, 1.9, 3); R(0, 0, 320, 230, 'rgba(30,40,120,.18)');
+  },
+  champ(v, a, t) {
+    room('#cdb88f', '#a07c50'); futon(v, true);
+    RR(60, 22, 200, 34, 6, '#d6453d'); txt(tx(UI.no1), 160, 40, 22, '#fff', 'center', 900, 180);
+    const ty = 178; P([118, ty - 34, 150, ty - 34, 144, ty - 10, 124, ty - 10], '#f5c542'); R(131, ty - 10, 6, 10, '#d9a520'); R(122, ty, 24, 6, '#d9a520'); g.strokeStyle = '#f5c542'; g.lineWidth = 3; g.beginPath(); g.arc(116, ty - 26, 7, 1.2, 4.9); g.stroke(); g.beginPath(); g.arc(152, ty - 26, 7, -1.8, 1.9); g.stroke(); star(134, ty - 24, 6, '#fff', .6 + Math.abs(Math.sin(t * 5)) * .6);
+    const b = Math.abs(Math.sin(t * 9)) * 6; oldMan(40, 214 - b, 1.6, 1); oldMan(84, 214 - (6 - b), 1.6, 1);
+    for (let i = 0; i < 3; i++) { const yy = (t * 14 + i * 20) % 50; txt('Z', 214 + i * 12, 160 - yy, 14 + i * 4, `rgba(60,40,20,${.8 - yy / 60})`, 'center', 900); }
+    confetti(t);
+  },
+  gold(v, a, t) {
+    room('#cdb88f', '#a07c50');
+    for (let r = 0; r < 6; r++) for (let i = 0; i <= r; i++) { const x = 160 + (i - r / 2) * 24, y = 110 + r * 17; E(x, y + 2, 13, 7, '#c9941a'); E(x, y, 13, 7, '#f5c542'); R(x - 6, y - 1, 12, 1.4, '#c9941a'); }
+    for (let i = 0; i < 9; i++) star(96 + i * 16, 96 + (i * 43 % 100), 6, '#fff', .3 + Math.abs(Math.sin(t * 4 + i * 1.3)) * .8);
+    oldMan(44, 214, 1.9, 1); visitor(v, 276, 214, 1.8, 1);
+  },
+  plates(v, a, t, sc) {
+    R(0, 0, 320, 230, '#2a1c3a'); R(0, 190, 320, 40, '#35264a');
+    for (let i = 0; i < 3; i++) { const x = 70 + i * 90 + Math.sin(t * 1.5 + i * 2) * 14, y = 60 + Math.sin(t * 2 + i) * 10; C(x, y, 9, 'rgba(120,190,255,.8)'); P([x - 8, y - 3, x + 8, y - 3, x + Math.sin(t * 6 + i) * 4, y - 26], 'rgba(120,190,255,.8)'); C(x, y, 4, '#eaf6ff'); }
+    const n = Math.min(sc && sc.c3 === 1 ? 8 : 9, 1 + Math.floor(a / .5));
+    for (let i = 0; i < n; i++) { E(232, 206 - i * 7, 26, 7, '#b9bfd6'); E(232, 204 - i * 7, 26, 7, '#fff'); }
+    visitor(v, 150, 214, 1.9, 0); const hy = 214 + [-46, -62, -50][v] * 1.9 * VS[v]; P([138, hy, 162, hy, 150, hy - 18], '#fff');
+    oldMan(34, 214, 1.6, 3);
+  },
+  raffle(v, a, t) {
+    room('#f0d9a8', '#a07c50'); for (let i = 0; i < 9; i++) P([i * 40 - 10, 12, i * 40 + 30, 12, i * 40 + 10, 34], i % 2 ? '#d6453d' : '#fff');
+    Ln([130, 200, 160, 130, 190, 200], '#6b4a2e', 6); g.save(); g.translate(160, 122); g.rotate(Math.min(a, 2) * 5); burst(0, 0, 36, 32, 3, '#d6453d', 0); burst(0, 0, 36, 32, 3, '#d6453d', Math.PI / 6); C(0, 0, 6, '#ffd24a'); R(-3, -52, 6, 20, '#6b4a2e'); g.restore();
+    const p = Math.min(1, Math.max(0, a - .6) / .7), by = 150 + p * 48 - Math.abs(Math.sin(p * 9)) * (1 - p) * 26; if (a > .6) { C(196 + p * 16, by, 9, '#f5c542'); C(193 + p * 16, by - 3, 3, '#fff7c0'); star(196 + p * 16, by, 16, 'rgba(255,255,255,.7)', .4 + Math.abs(Math.sin(t * 6)) * .6); }
+    g.save(); g.translate(262, 70); g.rotate(Math.sin(t * 12) * .3); P([-12, 10, 12, 10, 7, -12, -7, -12], '#f5c542'); C(0, 13, 4, '#c9941a'); R(-2, -20, 4, 9, '#6b4a2e'); g.restore();
+    visitor(v, 84, 214, 1.8, 1); oldMan(262, 214, 1.9, 1); if (a > 1.2) confetti(t, 22);
+  },
+  haunted(v, a, t) {
+    R(0, 0, 320, 230, '#050508');
+    if (a > 1.4) { const o = Math.min(1, (a - 1.4) / .5) * (t % 3.2 < .12 ? .1 : 1); for (const s of [-1, 1]) { E(160 + s * 34, 104, 20, 13 * o, '#f4f1e6'); C(160 + s * 34 + Math.sin(t * .9) * 8, 104, Math.min(7, 13 * o), '#c22'); C(160 + s * 34 + Math.sin(t * .9) * 8, 104, Math.min(3, 13 * o), '#000'); } if (a > 2.6) { g.strokeStyle = 'rgba(244,241,230,.8)'; g.lineWidth = 3; g.beginPath(); g.arc(160, 140, 34, .5, 2.64); g.stroke(); } }
+  },
+  moon(v, a, t) {
+    skyNight(); for (let i = 0; i < 16; i++) star((i * 71) % 320, (i * 47) % 150, 3, '#fff', .4 + Math.abs(Math.sin(t * 3 + i)) * .7);
+    C(248, 58, 36, '#ffe98a'); C(236, 48, 6, '#f0d470'); C(262, 70, 8, '#f0d470'); C(254, 40, 4, '#f0d470'); snowGround();
+    R(20, 164, 70, 46, '#6b4a2e'); P([8, 168, 102, 168, 80, 132, 30, 132], '#9a7a44'); P([26, 140, 84, 140, 80, 132, 30, 132], '#fff'); R(32, 178, 16, 14, '#ffd870');
+    const cp = (u) => { const x0 = 60, y0 = 150, x1 = 130, y1 = 20, x2 = 236, y2 = 74; const w = 1 - u; return [w * w * x0 + 2 * w * u * x1 + u * u * x2, w * w * y0 + 2 * w * u * y1 + u * u * y2]; };
+    const pr = Math.min(1, a / 1.2);
+    for (const [col, wd] of [['#d9cdb4', 13], ['#fff', 10]]) { g.strokeStyle = col; g.lineWidth = wd; g.lineCap = 'round'; g.beginPath(); for (let u = 0; u <= pr + .001; u += .04) { const [x, y] = cp(u); g.lineTo(x, y + Math.sin(t * 4 + u * 9) * 2); } g.stroke(); }
+    if (a > 1.2) for (let i = 0; i < 3; i++) { const u = 1 - ((t * .16 + i * .33) % 1), [x, y] = cp(u); E(x, y - 9, 9, 7, '#fff'); C(x - 7, y - 14, 5, '#fff'); E(x - 9, y - 23, 2.2, 7, '#fff'); E(x - 5, y - 23, 2.2, 7, '#fff'); C(x - 9, y - 15, 1, '#d33'); }
+    for (let i = 0; i < 6; i++) { const [x, y] = cp((i + .5) / 6 * pr); star(x, y - 12, 5, '#ffe98a', .3 + Math.abs(Math.sin(t * 5 + i * 1.4)) * .8); }
+  },
+  walkout(v, a, t) {
+    R(0, 0, 320, 230, '#8a1f24'); for (let i = 0; i < 9; i++) { R(i * 40, 0, 6, 230, 'rgba(0,0,0,.18)'); R(i * 40 + 18, 0, 5, 230, 'rgba(255,255,255,.07)'); }
+    R(0, 0, 320, 22, '#c9941a'); for (let i = 0; i < 11; i++) C(i * 32, 22, 12, '#c9941a');
+    const sw = Math.sin(t * 2) * .05 * Math.max(0, 1 - a / 4) ; g.save(); g.translate(160, 40); g.rotate(sw); Ln([-60, 0, -50, 50], '#3a2616', 2); Ln([60, 0, 50, 50], '#3a2616', 2); RR(-100, 50, 200, 70, 8, '#fbf3dc'); g.strokeStyle = '#3a2616'; g.lineWidth = 3; g.beginPath(); g.roundRect(-100, 50, 200, 70, 8); g.stroke(); txt(tx(UI.closed), 0, 86, 26, '#3a2616', 'center', 900, 180); g.restore();
+    for (let i = 0; i < 4; i++) { const p = (a * .8 + i * .25) % 1; C(250 + p * 60, 200 - Math.abs(Math.sin(p * 9)) * 6, 6 * (1 - p), 'rgba(255,255,255,.5)'); }
+  },
+  nohouse(v, a, t) {
+    skyNight(); C(262, 38, 15, '#ffeeb0'); C(255, 34, 13, '#131f42'); snowGround();
+    const d = Math.min(1, a / .5);
+    const pcs = [[100, 190, .3, 70, '#6b4a2e'], [150, 196, -.2, 80, '#5a3d28'], [200, 188, .5, 60, '#6b4a2e'], [130, 176, -.6, 50, '#9a7a44'], [180, 172, .15, 76, '#9a7a44'], [222, 196, -.35, 44, '#5a3d28']];
+    for (const [x, y, r, w, c] of pcs) { g.save(); g.translate(x, y - (1 - d) * 60); g.rotate(r * d); R(-w / 2, -5, w, 10, c); g.restore(); }
+    E(160, 166, 46 * d, 9 * d, '#fff'); R(190, 150 - 20 * d, 14, 18, '#ffd870');
+    for (let i = 0; i < 6; i++) { const yy = (a * 26 + i * 13) % 70; C(90 + i * 30, 160 - yy, 12 + i % 3 * 4, `rgba(200,200,210,${Math.max(0, .5 - yy / 140) * (a < 3 ? 1 : .3)})`); }
+    RR(138, 206, 44, 14, 4, '#4a3626'); fire(160, 208, .7, t);
+    oldMan(74, 222, 1.7, 2); visitor(v, 250, 222, 1.7, 0); snow(30, t);
+  },
+};
+function drawScene(sc) { const a = now - sc.t0; g.save(); g.beginPath(); g.rect(0, 0, 320, 230); g.clip(); SC[sc.k](sc, a, now); g.restore(); }
+
+/* ---------- 紙しばい屋さんと見物の子 ---------- */
+function narrator(x, y, s) {
+  g.save(); g.translate(x, y); g.scale(s, s);
+  const talk = typing ? Math.abs(Math.sin(now * 14)) : 0;
+  P([-18, 30, 18, 30, 13, 12, -13, 12], '#3a5a8a'); C(0, 0, 15, face === 'scared' ? '#cfd8ee' : SK);
+  g.fillStyle = '#2f5d3f'; g.beginPath(); g.arc(0, -5, 15.5, Math.PI, 0); g.fill(); R(-17, -7, 30, 4, '#244a32');
+  const m = face === 'shock' || face === 'scared' ? 3 : face === 'happy' ? 1 : face === 'cry' ? 1 : 0; eyes(0, 0, 5.5, m);
+  R(-7, 5, 14, 3, '#5a4030'); E(0, 10, 3.5, 1 + talk * 3 + (m === 3 ? 2.5 : 0), '#7a3a2a');
+  if (face === 'shock') { P([14, -12, 18, -4, 11, -5], '#8fd0ff'); }
+  if (face === 'cry') for (const d of [-5.5, 5.5]) R(d - 1, 3, 2, 8 + Math.sin(now * 8 + d) * 2, '#8fd0ff');
+  if (face === 'scared') for (let i = 0; i < 3; i++) R(-8 + i * 6, -14, 1.5, 6, '#6a80c0');
+  g.restore();
+}
+function audience() {
+  const n = 5, a = now - aud.t, on = a < 1.2 && aud.kind;
+  for (let i = 0; i < n; i++) {
+    const x = W * (i + .5) / n, r = Math.min(26, W / 13);
+    let b = 0, sx = 0;
+    if (on && aud.kind === 'laugh') b = Math.abs(Math.sin(a * 16 + i * 1.3)) * 9 * (1 - a / 1.2);
+    if (on && aud.kind === 'wow') b = Math.sin(Math.min(1, a * 3) * Math.PI) * 8;
+    if (on && aud.kind === 'gasp') sx = Math.sin(a * 50 + i) * 2.5 * (1 - a / 1.2);
+    const y = H - r * .2 - b;
+    const cs = ['#3d2c22', '#2a2030', '#4a3424', '#2e2a26', '#3a2630'];
+    C(x + sx, y, r, cs[i]);
+    if (i === 1) { C(x + sx, y - r - 3, r * .34, cs[i]); }
+    if (i === 3) { C(x + sx - r * .9, y - r * .5, r * .32, cs[i]); C(x + sx + r * .9, y - r * .5, r * .32, cs[i]); }
+    if (i === 2) for (let k = -1; k <= 1; k++) P([x + sx + k * r * .5 - 5, y - r * .8, x + sx + k * r * .5 + 5, y - r * .8, x + sx + k * r * .6, y - r * 1.35], cs[i]);
+  }
+  if (on) { const p = Math.min(1, a / .15), al = a > .9 ? (1.2 - a) / .3 : 1; g.globalAlpha = Math.max(0, al); const s = tx(UI[aud.kind]); txt(s, W * .3, auY + 16 - p * 4, 17, '#ffe98a', 'center', 900); txt(s, W * .72, auY + 24 - p * 4, 14, '#ffd0a0', 'center', 900); g.globalAlpha = 1; }
+}
+
+/* ---------- 全体の描画 ---------- */
+function drawText(s, n, x, y, w, h) {
+  let size = JA ? 17 : 16, lines;
+  for (; size >= 12; size--) { g.font = `600 ${size}px ${FONT}`; lines = wrap(s, w); if (lines.length * size * 1.45 <= h) break; }
+  const lh = size * 1.45; let yy = y + (h - lines.length * lh) / 2 + lh / 2, left = n;
+  g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = '#2a1c10';
+  for (const ln of lines) { if (left <= 0) break; g.fillText(ln.slice(0, Math.ceil(left)), x, yy); left -= ln.length + 1; yy += lh; }
+}
+function draw() {
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#4a3222'); bg.addColorStop(1, '#1e1610'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  if (W < 50 || H < 50) return;
+  // HUD
+  txt(`${tx(UI.ends)} ${nSeen()}/${NE}`, 12, 22, 15, '#ffe9c0', 'left', 800);
+  if (st !== 'title') { for (let i = 0; i < 5; i++) { const x = W - 14 - (4 - i) * 20; C(x, 22, 7, i < ch.length ? '#ffd24a' : 'rgba(255,255,255,.18)'); if (i < ch.length) txt('♪', x, 22.5, 10, '#5a3d28', 'center', 900); } }
+  // 舞台
+  const sx = shake ? (Math.sin(now * 90) * shake * .5) : 0, sy = shake ? (Math.cos(now * 77) * shake * .5) : 0;
+  g.save(); g.translate(sx, sy);
+  RR(px - 12, py - 12, pw + 24, ph + 24, 6, '#6a4526'); RR(px - 8, py - 8, pw + 16, ph + 16, 4, '#8a5f36'); R(px - 2, py - 2, pw + 4, ph + 4, '#2a1c10');
+  RR(px + pw * .3, py - 20, pw * .4, 10, 4, '#6a4526');
+  g.save(); g.translate(px, py); g.scale(pw / 320, pw / 320); g.beginPath(); g.rect(0, 0, 320, 230); g.clip();
+  drawScene(scene);
+  if (prev && slide < 1) { const e = slide * slide * (3 - 2 * slide); g.save(); g.translate(e * 330, 0); drawScene(prev); R(-8, 0, 8, 230, 'rgba(0,0,0,.25)'); g.restore(); }
+  if (pop) {
+    const a = now - pop.t, d = 1.25;
+    if (a < d) { const sc = a < .12 ? .3 + a / .12 * .9 : a < .22 ? 1.2 - (a - .12) / .1 * .2 : 1, al = a > d - .25 ? (d - a) / .25 : 1; g.save(); g.globalAlpha = al; g.translate(160, 64); g.rotate([-.08, .06, -.04][pop.i] + (pop.n ? Math.sin(pop.n * 2.4) * .12 : 0)); g.scale(sc * (1 + Math.min(4, pop.n || 0) * .07), sc * (1 + Math.min(4, pop.n || 0) * .07)); g.font = `900 40px ${FONT}`; let size = 40; const m = g.measureText(pop.txt).width; if (m > 280) { size = 40 * 280 / m; g.font = `900 ${size}px ${FONT}`; } g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.strokeStyle = '#fff'; g.lineWidth = 9; g.strokeText(pop.txt, 0, 0); g.fillStyle = ['#1f8a70', '#e0462a', '#8a4fc0'][pop.i]; g.fillText(pop.txt, 0, 0); g.restore(); }
+  }
+  g.restore(); g.restore();
+  // 語りの箱
+  if (st !== 'end') {
+    RR(8, tbY, W - 16, tbH, 12, '#fbf3dc'); g.strokeStyle = '#c9a36a'; g.lineWidth = 2; g.beginPath(); g.roundRect(8, tbY, W - 16, tbH, 12); g.stroke();
+    narrator(40, tbY + tbH / 2 - 6, 1.25);
+    const s = st === 'title' ? tx(UI.how) : cur ? cur.txt : '';
+    drawText(s, st === 'title' ? 999 : shown, 76, tbY + 8, W - 16 - 76 - 6, tbH - 16);
+    if (st === 'play' && !typing && cue < 0 && !busy && now % .8 < .5) txt('▼', W - 26, tbY + tbH - 14, 13, '#c9603a');
+  }
+  // ボタン
+  if (st === 'title') { if (now % 1.1 < .75) txt(tx(UI.tap), W / 2, btY + btH / 2, 22, '#ffe9c0', 'center', 900, W - 30); }
+  if (st === 'play' && (cue >= 0 || (busy && now < busyEnd))) {
+    const k = cue >= 0 ? cue : ch.length - 1, cols = [['#2f9c80', '#1c6a56'], ['#e8703a', '#a8431c'], ['#9a62d0', '#623a90']];
+    for (let i = 0; i < 3; i++) {
+      const [bx, by, bw, bh] = btnRect(i); let p = 1, dy = 0;
+      if (cue >= 0) { const a = now - cueT - i * .07; p = a <= 0 ? 0 : a < .2 ? a / .2 * 1.08 : a < .28 ? 1.08 - (a - .2) / .08 * .08 : 1; dy = Math.sin(now * 3 + i * 2) * 2; }
+      else { if (i !== pressed) { g.globalAlpha = 0; } else { p = 1 + Math.sin(Math.min(1, (now - pressT) / .25) * Math.PI) * .13; g.globalAlpha = Math.max(0, Math.min(1, (busyEnd - now) / .2)); } }
+      if (p > 0) {
+        g.save(); g.translate(bx + bw / 2, by + bh / 2 + dy); g.scale(p, p);
+        RR(-bw / 2, -bh / 2 + 5, bw, bh - 5, 14, cols[i][1]); RR(-bw / 2, -bh / 2, bw, bh - 6, 14, cols[i][0]); RR(-bw / 2 + 5, -bh / 2 + 4, bw - 10, 8, 4, 'rgba(255,255,255,.22)');
+        g.save(); g.translate(0, -bh / 2 + 28); ICON[k][i](); g.restore();
+        const lab = tx(LAB[k][i]).split(' '); const fs = Math.min(19, bh * .2);
+        if (lab.length > 1 && bh > 74) { const h2 = Math.ceil(lab.length / 2), l1 = lab.slice(0, h2).join(' '), l2 = lab.slice(h2).join(' '); txt(l1, 0, 10, fs, '#fff', 'center', 900, bw - 12); txt(l2, 0, 10 + fs * 1.2, fs, '#fff', 'center', 900, bw - 12); }
+        else txt(lab.join(' '), 0, 18, fs, '#fff', 'center', 900, bw - 12);
+        g.restore();
+      }
+      g.globalAlpha = 1;
+    }
+  }
+  // 下の帯
+  audience();
+  if (st === 'play') {
+    if (cue >= 0) txt(tx(UI.pick), W / 2, auY + 14, 15, '#ffe9c0', 'center', 800, W - 20);
+    else if (plays === 0 && now - startT < 5 && ch.length === 0) { g.globalAlpha = Math.min(1, (5 - (now - startT)) * 2); txt(tx(UI.hintRead), W / 2, auY + 14, 14, '#ffe9c0', 'center', 700, W - 20); g.globalAlpha = 1; }
+  }
+  // むすび
+  if (st === 'end' && endInfo) {
+    const a = now - endT, p = Math.min(1, a / .3), top = stB + 2, hh = H - top;
+    g.globalAlpha = p; RR(6, top, W - 12, hh - 6, 14, 'rgba(24,16,40,.96)'); g.strokeStyle = '#ffd24a'; g.lineWidth = 2; g.beginPath(); g.roundRect(6, top, W - 12, hh - 6, 14); g.stroke();
+    const e = EN[endInfo.id], u = hh / 340;
+    txt(`${tx(UI.endLabel)} ${ORDER.indexOf(endInfo.id) + 1}`, W / 2, top + 26 * u, 15, '#ffd24a', 'center', 800);
+    txt(JA ? `「${tx(e.t)}」` : `"${tx(e.t)}"`, W / 2, top + 62 * u, 30, '#fff', 'center', 900, W - 30);
+    if (endInfo.isNew) { g.save(); g.translate(W / 2, top + 102 * u); g.scale(1 + Math.sin(now * 6) * .05, 1 + Math.sin(now * 6) * .05); const s = tx(UI.newEnd); g.font = `900 17px ${FONT}`; const w = g.measureText(s).width + 28; RR(-w / 2, -15, w, 30, 15, '#d6453d'); txt(s, 0, 1, 17, '#fff', 'center', 900); g.restore(); }
+    else txt(tx(UI.oldEnd), W / 2, top + 104 * u, 14, '#b9b0d0', 'center', 600, W - 30);
+    { g.font = `700 13px ${FONT}`; const path = ch.map((c, k) => tx(LAB[k][c]).replace(/ /g, JA ? '' : ' ')).join(JA ? ' → ' : ' > '); const ls = wrap(path, W - 40); ls.slice(0, 2).forEach((l, i) => txt(l, W / 2, top + 134 * u + i * 17, 13, '#ffd0a0', 'center', 700, W - 30)); }
+    const sp = Math.min(25, (W - 36) / NE), x0 = W / 2 - sp * (NE - 1) / 2;
+    for (let i = 0; i < NE; i++) { const id = ORDER[i], x = x0 + i * sp, y = top + 182 * u; if (seen[id]) { const me = id === endInfo.id; C(x, y, sp * .4 * (me ? 1 + Math.sin(now * 6) * .12 : 1), me ? '#ffd24a' : '#d6453d'); txt('♪', x, y + .5, sp * .44, me ? '#5a3d28' : '#fff', 'center', 900); } else { g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, sp * .36, 0, 7); g.stroke(); } }
+    txt(`${tx(UI.got)} ${nSeen()}/${NE}`, W / 2, top + 212 * u, 16, '#ffe9c0', 'center', 800, W - 30);
+    if (endInfo.hint) { g.font = `600 14px ${FONT}`; const ls = wrap(tx(UI.hint) + hintText(endInfo.hint), W - 44); ls.slice(0, 2).forEach((l, i) => txt(l, W / 2, top + 240 * u + i * 19, 14, '#bfe0ff', 'center', 600, W - 30)); }
+    else txt(tx(UI.all), W / 2, top + 246 * u, 15, '#ffd24a', 'center', 800, W - 30);
+    if (a > .7 && now % 1.1 < .75) txt(tx(UI.again), W / 2, top + hh - 38 * u - 8, 20, '#fff', 'center', 900, W - 30);
+    g.globalAlpha = 1;
+  }
+}
+
+/* ---------- 進行 ---------- */
+let last = 0;
+function frame(ts) {
+  const dt = Math.min(.05, Math.max(0, (ts - last) / 1000)); last = ts; now += dt;
+  for (let i = timers.length - 1; i >= 0; i--) if (timers[i].t <= now) { const f = timers[i].fn; timers.splice(i, 1); f(); }
+  if (busy && pend && now >= busyEnd) { const p = pend; pend = null; p(); }
+  if (slide < 1) slide = Math.min(1, slide + dt / .38);
+  if (shake > 0) shake = Math.max(0, shake - dt * 28 - shake * dt * 2);
+  if (st === 'play' && typing && cur) {
+    const before = Math.floor(shown); shown += dt * (JA ? 30 : 52) * (plays > 0 ? 1.8 : 1);
+    if (Math.floor(shown) > before && (++blipN % 3 === 0)) SFX.blip();
+    if (shown >= cur.txt.length) { shown = cur.txt.length; typing = false; }
+  }
+  if (st === 'play' && !typing && cue < 0 && !busy && q.length && q[0].cue != null) advance();
+  try { draw(); } catch (e) { console.error(e); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame((ts) => { last = ts; requestAnimationFrame(frame); });
+</script>
+</body>
+</html>
