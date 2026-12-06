@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>ぽかぽか！ひなたの町</title>
+<style>
+html, body, canvas, * { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+html, body { overscroll-behavior: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f5; font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; color: #3b2a1c; }
+#c { position: fixed; left: 0; top: 0; width: 100vw; height: 100dvh; display: block; }
+#hud { position: fixed; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: flex-start; padding: 8px 12px; pointer-events: none; }
+.pill { background: rgba(255,250,240,.82); border-radius: 14px; padding: 5px 11px; box-shadow: 0 2px 6px rgba(80,50,20,.15); }
+#scoreBox .big { font-size: 26px; font-weight: 800; line-height: 1; }
+#scoreBox .sm, #seasonBox .sm { font-size: 12px; opacity: .8; }
+#nowBox { margin-top: 5px; font-size: 14px; font-weight: 700; }
+#seasonBox { text-align: right; }
+#seasonName { font-size: 18px; font-weight: 800; }
+#dial { position: relative; width: 74px; height: 38px; margin: 4px 0 0 auto; }
+#dial .arc { position: absolute; left: 0; top: 0; width: 70px; height: 70px; border: 2px dashed rgba(180,120,40,.6); border-radius: 50%; box-sizing: border-box; clip-path: inset(0 0 50% 0); }
+#dial .ground { position: absolute; left: -2px; right: 2px; top: 35px; height: 2px; background: rgba(120,90,50,.5); }
+#dial .sun { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: radial-gradient(#fff6b0, #ffb320); box-shadow: 0 0 8px #ffcc40; }
+#dial .lbl { position: absolute; top: 26px; font-size: 12px; opacity: .7; }
+body.title #tray, body.tally #tray { visibility: hidden; }
+#tray { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; justify-content: center; padding: 8px 10px calc(10px + env(safe-area-inset-bottom)); }
+.card { flex: 1; max-width: 190px; min-height: 76px; background: #fffaf0; border-radius: 16px; box-shadow: 0 3px 8px rgba(80,50,20,.25); display: flex; align-items: center; gap: 10px; padding: 6px 10px; box-sizing: border-box; border: 3px solid transparent; transition: transform .12s, border-color .12s; }
+.card.sel { border-color: #ff9a2e; transform: translateY(-6px); }
+.card.used { opacity: .25; }
+.card .ico { display: flex; flex-direction: column-reverse; align-items: center; width: 34px; flex: none; }
+.card .ico i { display: block; width: 26px; height: 9px; margin-top: 1px; border-radius: 2px; }
+.card .ico b { width: 0; height: 0; border-left: 17px solid transparent; border-right: 17px solid transparent; border-bottom: 10px solid #c0503a; }
+.card .nm { font-size: 16px; font-weight: 800; }
+.card .fl { font-size: 13px; opacity: .8; }
+#delta { position: fixed; left: 0; top: 0; transform: translate(-50%, -100%); pointer-events: none; font-weight: 800; font-size: 16px; white-space: nowrap; display: none; background: rgba(255,250,240,.9); border-radius: 10px; padding: 2px 8px; box-shadow: 0 2px 5px rgba(0,0,0,.15); }
+.flt { position: fixed; left: 0; top: 0; transform: translate(-50%, -100%); pointer-events: none; font-weight: 900; font-size: 16px; white-space: nowrap; text-shadow: 0 0 3px #fff, 0 0 6px #fff; }
+.flt.r { color: #d23a3a; } .flt.g { color: #e08a00; }
+#delta .g { color: #d77a00; } #delta .r { color: #d23a3a; margin-left: 6px; }
+#banner { position: fixed; left: 50%; top: auto; bottom: calc(100px + env(safe-area-inset-bottom)); transform: translate(-50%, 0) scale(.9); text-align: center; pointer-events: none; opacity: 0; transition: opacity .35s, transform .35s; background: rgba(255,250,240,.92); border-radius: 18px; padding: 12px 22px; box-shadow: 0 4px 14px rgba(0,0,0,.18); max-width: 82vw; }
+#banner.on { opacity: 1; transform: translate(-50%, 0) scale(1); }
+#banner .t { font-size: 26px; font-weight: 900; }
+#banner .s { font-size: 15px; margin-top: 4px; }
+#hint { position: fixed; left: 50%; bottom: 112px; transform: translateX(-50%); background: rgba(60,40,20,.75); color: #fff; font-size: 14px; padding: 6px 14px; border-radius: 14px; pointer-events: none; white-space: nowrap; transition: opacity .6s; opacity: 0; }
+.ov { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: rgba(255,246,228,.55); }
+.ov.hide { display: none; }
+.ov h1 { margin: 0 12px 10px; font-size: 38px; font-weight: 900; line-height: 1.15; color: #e0701c; text-shadow: 0 3px 0 #fff, 0 5px 10px rgba(120,60,0,.25); }
+.ov .how { font-size: 15px; line-height: 1.6; background: rgba(255,250,240,.88); border-radius: 14px; padding: 10px 16px; margin: 0 16px; max-width: 330px; }
+.ov .tap { margin-top: 22px; font-size: 18px; font-weight: 800; animation: blink 1.4s infinite; }
+@keyframes blink { 50% { opacity: .35; } }
+#result .res { font-size: 56px; font-weight: 900; color: #e0701c; line-height: 1; }
+#result .unit { font-size: 16px; font-weight: 700; }
+#result .best { font-size: 16px; margin-top: 6px; }
+#result .nb { color: #d23a3a; font-weight: 900; font-size: 18px; }
+#result .seasons { display: flex; gap: 8px; margin: 12px 0 4px; }
+#result .seasons div { background: rgba(255,250,240,.9); border-radius: 10px; padding: 4px 9px; font-size: 14px; font-weight: 700; }
+#result .rank { font-size: 18px; font-weight: 800; margin-top: 8px; }
+</style>
+</head>
+<body class="title">
+<canvas id="c"></canvas>
+<div id="hud">
+  <div>
+    <div id="scoreBox" class="pill"><div class="sm" id="scoreLbl"></div><div class="big" id="score">0</div></div>
+    <div id="nowBox" class="pill"></div>
+  </div>
+  <div id="seasonBox" class="pill">
+    <div id="seasonName"></div>
+    <div class="sm" id="leftLbl"></div>
+    <div id="dial"><div class="arc"></div><div class="ground"></div><div class="sun"></div></div>
+  </div>
+</div>
+<div id="tray"><div class="card" data-i="0"></div><div class="card" data-i="1"></div></div>
+<div id="delta"></div>
+<div id="banner"><div class="t"></div><div class="s"></div></div>
+<div id="hint"></div>
+<div id="title" class="ov"><h1 id="tTitle"></h1><div class="how" id="tHow"></div><div class="tap" id="tTap"></div></div>
+<div id="result" class="ov hide"><div class="unit" id="rHead"></div><div class="res" id="rScore">0</div><div class="unit" id="rUnit"></div><div class="best" id="rBest"></div><div class="seasons" id="rSeasons"></div><div class="rank" id="rRank"></div><div class="tap" id="rTap"></div></div>
+<script src="../../lib/three-0.186.1.min.js"></script>
+<script>
+'use strict';
+const LANG = new URLSearchParams(location.search).get('lang') || (/^ja/i.test(navigator.language) ? 'ja' : 'en');
+const DICT = {
+  ja: {
+    title: 'ぽかぽか！<br>ひなたの町',
+    how: '建物を町へドラッグして置こう。<br><b>1日じゅう</b>日があたる階に、家族がすむ。<br>高い建物は家族が多いけど、影も長い。<br>春夏秋冬、季節ごとに日あたりを数えるよ。',
+    tap: 'タップでスタート', again: 'タップでもう一度',
+    scoreLbl: 'すんだ家族', now: (n) => '☀ 今のひなた ' + n + '世帯',
+    left: (n) => 'のこり ' + n + 'けん',
+    seasons: ['春', '夏', '秋', '冬'],
+    seasonSub: ['日はほどよい高さ', '日が高い。影は短い', '日がかたむいてきた', '日がひくい。影がのびる！ 木は葉が落ちる'],
+    morning: '朝', evening: '夕',
+    types: { house: 'いえ', apt: 'アパート', mansion: 'マンション', tower: 'タワー' },
+    floors: (n) => n + '階',
+    hint: 'カードを町へドラッグ。窓が黄色い階が「ひなた」',
+    tally: (s) => s + 'の日あたり',
+    resHead: '1年間にすんだ家族', unit: '世帯', best: (n) => 'ベスト ' + n, newBest: 'ベスト更新！',
+    ranks: [[0, 'さびしい村'], [60, 'のどかな村'], [90, 'にぎやかな町'], [115, 'ぽかぽかの町'], [135, 'ひなたの都']],
+    lost: (n) => '−' + n, gain: (n) => '+' + n + '☀'
+  },
+  en: {
+    title: 'Sunny Side<br>Town',
+    how: 'Drag buildings into the town.<br>A floor gets a family if it has sun <b>most of the day</b>.<br>Tall buildings hold more, but cast long shadows.<br>Sunlight is counted every season.',
+    tap: 'Tap to start', again: 'Tap to play again',
+    scoreLbl: 'Families', now: (n) => '☀ Sunny now: ' + n,
+    left: (n) => n + ' left',
+    seasons: ['Spring', 'Summer', 'Autumn', 'Winter'],
+    seasonSub: ['The sun is mid-high', 'High sun, short shadows', 'The sun is getting lower', 'Low sun, long shadows! Trees lose their leaves'],
+    morning: 'AM', evening: 'PM',
+    types: { house: 'House', apt: 'Flats', mansion: 'Mansion', tower: 'Tower' },
+    floors: (n) => n + (n > 1 ? ' floors' : ' floor'),
+    hint: 'Drag a card into town. Yellow windows = sunny',
+    tally: (s) => s + ' sunlight',
+    resHead: 'Families over the year', unit: 'families', best: (n) => 'Best ' + n, newBest: 'New best!',
+    ranks: [[0, 'Lonely village'], [60, 'Quiet village'], [90, 'Lively town'], [115, 'Cozy town'], [135, 'City of sunshine']],
+    lost: (n) => '−' + n, gain: (n) => '+' + n + '☀'
+  }
+};
+const T = DICT[LANG] || DICT.en;
+document.documentElement.lang = LANG;
+const signal = (type, data = {}) => { try { parent.postMessage({ agf: type, ...data }, '*'); } catch (e) {} };
+for (const t of ['contextmenu', 'selectstart', 'gesturestart']) addEventListener(t, (e) => e.preventDefault(), { passive: false });
+
+// ---------- save ----------
+let best = 0;
+addEventListener('message', (e) => { if (e.data && e.data.agf === 'loaded' && e.data.data) { best = e.data.data.best | 0; } });
+try { parent.postMessage({ agf: 'load' }, '*'); } catch (e) {}
+const saveBest = () => { try { parent.postMessage({ agf: 'save', data: { best } }, '*'); } catch (e) {} };
+
+// ---------- audio ----------
+let AC = null, master = null;
+function initAudio() {
+  try {
+    if (!AC) { AC = new (window.AudioContext || window.webkitAudioContext)(); master = AC.createGain(); master.gain.value = 0.5; master.connect(AC.destination); }
+    if (AC.state === 'suspended') AC.resume();
+  } catch (e) {}
+}
+function tone(freq, dur, type = 'sine', vol = 0.2, delay = 0, slide = 0) {
+  if (!AC) return;
+  try {
+    const t0 = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t0);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq * slide), t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + dur + 0.05);
+  } catch (e) {}
+}
+function noise(dur, vol = 0.15, delay = 0, freq = 800) {
+  if (!AC) return;
+  try {
+    const t0 = AC.currentTime + delay, len = Math.floor(AC.sampleRate * dur), buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+    f.type = 'lowpass'; f.frequency.value = freq; g.gain.value = vol;
+    s.buffer = buf; s.connect(f); f.connect(g); g.connect(master); s.start(t0);
+  } catch (e) {}
+}
+const PENTA = [0, 2, 4, 7, 9];
+const noteHz = (i, base = 523.25) => base * Math.pow(2, (PENTA[((i % 5) + 5) % 5] + 12 * Math.floor(i / 5)) / 12);
+const sfx = {
+  pick() { tone(660, 0.08, 'triangle', 0.12); },
+  place(floors) { tone(180 - floors * 12, 0.25, 'sine', 0.35, 0, 0.5); noise(0.12, 0.18, 0, 600); for (let i = 0; i < floors; i++) tone(260 + i * 40, 0.08, 'triangle', 0.08, 0.06 + i * 0.05); },
+  sunny(i) { tone(noteHz(i), 0.35, 'triangle', 0.14); tone(noteHz(i) * 2, 0.2, 'sine', 0.04); },
+  lose() { tone(330, 0.25, 'sine', 0.1, 0, 0.7); },
+  season() { [0, 2, 4, 7].forEach((n, k) => tone(noteHz(n, 392), 0.6, 'triangle', 0.1, k * 0.09)); },
+  chirp() { const f = 2400 + Math.random() * 900; tone(f, 0.07, 'sine', 0.035, 0, 1.25); tone(f * 1.1, 0.06, 'sine', 0.03, 0.1, 1.2); },
+  end() { [0, 2, 4, 5, 7, 9, 10].forEach((n, k) => tone(noteHz(n, 392), 0.5, 'triangle', 0.12, k * 0.11)); }
+};
+
+// ---------- constants ----------
+const COLS = 5, ROWS = 6, FH = 0.42, FOOT = 0.8, NEED = 7, SAMPLES = 9, PER_SEASON = 5;
+const TYPES = {
+  house: { f: 1, body: 0xf6d2b8, roof: 0xc0503a, css: '#f6d2b8' },
+  apt: { f: 2, body: 0xcfe6c4, roof: 0x6f9a5c, css: '#cfe6c4' },
+  mansion: { f: 3, body: 0xf3e6a6, roof: 0xb39a3e, css: '#f3e6a6' },
+  tower: { f: 5, body: 0xc9d6ee, roof: 0x5c6f9a, css: '#c9d6ee' },
+  tree: { f: 0 }
+};
+// season sun: peak elevation (deg), azimuth half-range (deg), light tint, sky
+const SEASONS = [
+  { peak: 52, az: 85, light: 0xfff1d6, sky: [0xbfe3f5, 0xffe3c0], grass: 0xa3d47c },
+  { peak: 72, az: 105, light: 0xfffbe8, sky: [0x9fd6f5, 0xffe0b0], grass: 0x7fc65a },
+  { peak: 44, az: 78, light: 0xffe2b8, sky: [0xc8dbe8, 0xffcf9e], grass: 0xc9b36a },
+  { peak: 28, az: 62, light: 0xfff0e0, sky: [0xdce6ee, 0xf4c8b0], grass: 0xe8eef0 }
+];
+const D2R = Math.PI / 180;
+function sunDir(season, t) {
+  const S = SEASONS[season];
+  const el = Math.max(4, S.peak * Math.sin(Math.PI * t)) * D2R;
+  const az = (1 - 2 * t) * S.az * D2R; // +: east (morning)
+  return new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+}
+const sampleDirs = [0, 1, 2, 3].map((s) => { const a = []; for (let k = 1; k <= SAMPLES; k++) a.push(sunDir(s, k / (SAMPLES + 1))); return a; });
+const cellX = (c) => (c - (COLS - 1) / 2);
+const cellZ = (r) => (r - (ROWS - 1) / 2);
+
+// ---------- three setup ----------
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xbfe3f5);
+const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 120);
+const hemi = new THREE.HemisphereLight(0xe6f2ff, 0x9a8a66, 1.1);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff1d6, 2.6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 50 });
+sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03;
+scene.add(sun, sun.target);
+
+const grassMat = new THREE.MeshLambertMaterial({ color: SEASONS[0].grass });
+const grass = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), grassMat);
+grass.rotation.x = -Math.PI / 2; grass.receiveShadow = true; scene.add(grass);
+const lotMat = new THREE.MeshLambertMaterial({ color: 0xf1e7d2 });
+const lotHi = new THREE.MeshLambertMaterial({ color: 0xffd27a });
+const lotFree = new THREE.MeshLambertMaterial({ color: 0xfff6c8, emissive: 0x302810 });
+const lotBad = new THREE.MeshLambertMaterial({ color: 0xff8a7a });
+function paintLots(hl, bad) {
+  lots.forEach((l, i) => {
+    const r = (i / COLS) | 0, c = i % COLS;
+    l.material = hl && hl.r === r && hl.c === c ? (bad ? lotBad : lotHi) : (selected >= 0 && phase === 'play' && grid[r] && !grid[r][c] ? lotFree : lotMat);
+  });
+}
+const lotGeo = new THREE.BoxGeometry(0.92, 0.06, 0.92);
+const lots = [];
+for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+  const m = new THREE.Mesh(lotGeo, lotMat); m.position.set(cellX(c), 0.03, cellZ(r)); m.receiveShadow = true; scene.add(m); lots.push(m);
+}
+// road around the town
+const roadMat = new THREE.MeshLambertMaterial({ color: 0xd9cdb5 });
+const road = new THREE.Mesh(new THREE.BoxGeometry(COLS + 0.6, 0.02, ROWS + 0.6), roadMat);
+road.position.y = 0.01; road.receiveShadow = true; scene.add(road);
+// a few decorative trees outside the town (they do not affect scoring)
+const treeMat = new THREE.MeshLambertMaterial({ color: 0x5fa24a });
+const trunkMat = new THREE.MeshLambertMaterial({ color: 0x8a6040 });
+const bigTreeMat = new THREE.MeshLambertMaterial({ color: 0x3f8f3a, flatShading: true });
+const decoTrees = [];
+[[-3.6, -2.5], [3.7, -1.2], [-3.8, 1.4], [3.6, 2.6], [-2.2, -4.2], [1.4, -4.3], [3.9, -3.8], [-3.9, 3.6]].forEach(([x, z]) => {
+  const g = new THREE.Group();
+  const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.3, 6), trunkMat); tr.position.y = 0.15; tr.castShadow = false;
+  const cr = new THREE.Mesh(new THREE.IcosahedronGeometry(0.34, 0), treeMat); cr.position.y = 0.5; cr.castShadow = false; cr.receiveShadow = true;
+  g.add(tr, cr); g.position.set(x, 0, z); scene.add(g); decoTrees.push(cr);
+});
+
+// shared window materials
+const WIN = {
+  happy: new THREE.MeshBasicMaterial({ color: 0xffd23a }),
+  sad: new THREE.MeshBasicMaterial({ color: 0x55607a }),
+  lose: new THREE.MeshBasicMaterial({ color: 0xff4a3a }),
+  pop: new THREE.MeshBasicMaterial({ color: 0xffffff })
+};
+const winGeo = new THREE.PlaneGeometry(0.22, 0.2);
+const sideWinGeo = new THREE.PlaneGeometry(0.2, 0.2);
+
+function makeBuildingMesh(type, ghost) {
+  const P = TYPES[type], h = P.f * FH, g = new THREE.Group();
+  if (type === 'tree') {
+    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 0.6, 7), trunkMat); tr.position.y = 0.3; tr.castShadow = true;
+    const cr = new THREE.Mesh(new THREE.IcosahedronGeometry(0.46, 1), bigTreeMat); cr.position.y = 0.82; cr.scale.y = 0.95; cr.castShadow = true; cr.receiveShadow = true;
+    g.add(tr, cr); g.userData.floors = []; return g;
+  }
+  const bodyMat = new THREE.MeshLambertMaterial({ color: P.body, transparent: !!ghost, opacity: ghost ? 0.75 : 1 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(FOOT, h, FOOT), bodyMat);
+  body.position.y = h / 2; body.castShadow = true; body.receiveShadow = true; g.add(body);
+  const roofMat = new THREE.MeshLambertMaterial({ color: P.roof, transparent: !!ghost, opacity: ghost ? 0.75 : 1 });
+  let roof;
+  if (type === 'house') {
+    roof = new THREE.Mesh(new THREE.ConeGeometry(0.62, 0.3, 4), roofMat); roof.rotation.y = Math.PI / 4; roof.position.y = h + 0.15;
+  } else {
+    roof = new THREE.Mesh(new THREE.BoxGeometry(FOOT + 0.06, 0.06, FOOT + 0.06), roofMat); roof.position.y = h + 0.03;
+    if (type === 'tower') {
+      const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.4, 4), roofMat); ant.position.set(0.2, h + 0.25, -0.1); ant.castShadow = true; g.add(ant);
+    }
+  }
+  roof.castShadow = true; g.add(roof);
+  const floors = [];
+  for (let i = 0; i < P.f; i++) {
+    const y = (i + 0.5) * FH, wins = [];
+    for (const x of [-0.18, 0.18]) { const w = new THREE.Mesh(winGeo, WIN.sad); w.position.set(x, y, FOOT / 2 + 0.006); g.add(w); wins.push(w); }
+    for (const s of [-1, 1]) { const w = new THREE.Mesh(sideWinGeo, WIN.sad); w.rotation.y = s * Math.PI / 2; w.position.set(s * (FOOT / 2 + 0.006), y, 0.1); g.add(w); wins.push(w); }
+    floors.push(wins);
+  }
+  g.userData.floors = floors;
+  return g;
+}
+
+// ---------- sunlight model ----------
+// buildings: {type, f, r, c, x, z, top}
+function rayBox(ox, oy, oz, dx, dy, dz, minx, miny, minz, maxx, maxy, maxz) {
+  let t0 = 0.0001, t1 = 1e9;
+  const ax = [[ox, dx, minx, maxx], [oy, dy, miny, maxy], [oz, dz, minz, maxz]];
+  for (const [o, d, mn, mx] of ax) {
+    if (Math.abs(d) < 1e-9) { if (o < mn || o > mx) return false; continue; }
+    let a = (mn - o) / d, b = (mx - o) / d; if (a > b) { const t = a; a = b; b = t; }
+    if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 > t1) return false;
+  }
+  return true;
+}
+function litCounts(list, season) {
+  const dirs = sampleDirs[season], half = FOOT / 2, res = new Map();
+  for (const b of list) {
+    const arr = [];
+    for (let i = 0; i < b.f; i++) {
+      const oy = (i + 0.5) * FH; let lit = 0;
+      for (const d of dirs) {
+        let blocked = false;
+        for (const o of list) {
+          if (o === b || (season === 3 && o.type === 'tree')) continue;
+          if (rayBox(b.x, oy, b.z, d.x, d.y, d.z, o.x - half, 0, o.z - half, o.x + half, o.top, o.z + half)) { blocked = true; break; }
+        }
+        if (!blocked) lit++;
+      }
+      arr.push(lit);
+    }
+    res.set(b, arr);
+  }
+  return res;
+}
+const happyCount = (m) => { let n = 0; for (const a of m.values()) for (const v of a) if (v >= NEED) n++; return n; };
+
+// ---------- game state ----------
+let phase = 'title', season = 0, placedInSeason = 0, score = 0, seasonScores = [];
+let buildings = [], grid = [], offers = [], used = [false, false], selected = -1, ghost = null, current = new Map();
+let dayT = 0.5, dayMode = 'cycle', tally = null, resultAt = 0, bannerTimer = 0, chirpT = 3;
+const $ = (id) => document.getElementById(id);
+const cards = [...document.querySelectorAll('.card')];
+
+function newOffers() {
+  const low = Math.random() < 0.5 ? 'house' : 'apt';
+  const high = Math.random() < 0.62 ? 'mansion' : 'tower';
+  offers = [low, high]; used = [false, false]; selected = -1;
+  renderCards(); paintLots(null);
+}
+function renderCards() {
+  cards.forEach((el, i) => {
+    const t = offers[i]; if (!t) { el.innerHTML = ''; return; }
+    const P = TYPES[t];
+    let ico = '';
+    for (let k = 0; k < P.f; k++) ico += '<i style="background:' + P.css + ';outline:1px solid rgba(0,0,0,.15)"></i>';
+    if (t === 'house') ico += '<b></b>';
+    el.innerHTML = '<div class="ico">' + ico + '</div><div><div class="nm">' + T.types[t] + '</div><div class="fl">' + T.floors(P.f) + ' · ' + P.f + '☀</div></div>';
+    el.classList.toggle('sel', selected === i); el.classList.toggle('used', used[i]);
+  });
+}
+function clearTown() {
+  for (const b of buildings) scene.remove(b.mesh);
+  buildings = []; grid = []; for (let r = 0; r < ROWS; r++) grid.push(new Array(COLS).fill(null));
+}
+function addBuilding(type, r, c, animate) {
+  const P = TYPES[type];
+  const b = { type, f: P.f, r, c, x: cellX(c), z: cellZ(r), top: type === 'tree' ? 1.25 : P.f * FH + (type === 'house' ? 0.2 : 0.06) };
+  b.mesh = makeBuildingMesh(type, false); b.mesh.position.set(b.x, 0.06, b.z);
+  b.grow = animate ? 0 : 1; b.mesh.scale.y = animate ? 0.01 : 1;
+  scene.add(b.mesh); buildings.push(b); grid[r][c] = b;
+  return b;
+}
+function applyWindows(map, loseSet) {
+  for (const b of buildings) {
+    const arr = map.get(b); if (!arr) continue;
+    b.mesh.userData.floors.forEach((wins, i) => {
+      const lost = loseSet && loseSet.has(b) && loseSet.get(b).includes(i);
+      const mat = lost ? WIN.lose : (arr[i] >= NEED ? WIN.happy : WIN.sad);
+      for (const w of wins) w.material = mat;
+    });
+  }
+}
+function recompute() { current = litCounts(buildings, season); applyWindows(current); updateHud(); }
+function updateHud() {
+  $('score').textContent = score;
+  $('nowBox').textContent = T.now(happyCount(current));
+  $('seasonName').textContent = T.seasons[season];
+  $('leftLbl').textContent = T.left(PER_SEASON - placedInSeason);
+}
+
+// ---------- ghost / preview ----------
+let ghostMesh = null, ghostType = null, ghostCell = null, lastPreviewKey = '';
+function setGhost(type, cell) {
+  if (ghostMesh && ghostType !== type) { scene.remove(ghostMesh); ghostMesh = null; }
+  if (!cell) { if (ghostMesh) ghostMesh.visible = false; ghostCell = null; $('delta').style.display = 'none'; applyWindows(current); paintLots(badCell, true); lastPreviewKey = ''; return; }
+  if (!ghostMesh) { ghostMesh = makeBuildingMesh(type, true); ghostType = type; scene.add(ghostMesh); }
+  ghostMesh.visible = true; ghostCell = cell;
+  const key = type + cell.r + ',' + cell.c;
+  ghostMesh.position.set(cellX(cell.c), 0.06, cellZ(cell.r));
+  if (key === lastPreviewKey) return;
+  lastPreviewKey = key;
+  paintLots(cell, false);
+  const P = TYPES[type];
+  const gb = { type, f: P.f, r: cell.r, c: cell.c, x: cellX(cell.c), z: cellZ(cell.r), top: P.f * FH + (type === 'house' ? 0.2 : 0.06) };
+  const map = litCounts([...buildings, gb], season);
+  const lose = new Map(); let lostN = 0;
+  for (const b of buildings) {
+    const before = current.get(b), after = map.get(b), li = [];
+    for (let i = 0; i < b.f; i++) if (before[i] >= NEED && after[i] < NEED) { li.push(i); lostN++; }
+    if (li.length) lose.set(b, li);
+  }
+  applyWindows(map, lose);
+  const ga = map.get(gb); let gain = 0;
+  ghostMesh.userData.floors.forEach((wins, i) => { const m = ga[i] >= NEED ? WIN.happy : WIN.sad; if (ga[i] >= NEED) gain++; for (const w of wins) w.material = m; });
+  const d = $('delta');
+  d.innerHTML = '<span class="g">' + T.gain(gain) + '</span>' + (lostN ? '<span class="r">' + T.lost(lostN) + '</span>' : '');
+  d.style.display = 'block';
+  ghostMesh.userData.top = P.f * FH + 0.4;
+  if (lostN) sfx.lose(); else tone(500 + gain * 60, 0.05, 'sine', 0.05);
+}
+function positionDelta() {
+  if (!ghostMesh || !ghostMesh.visible) return;
+  const v = new THREE.Vector3(ghostMesh.position.x, ghostMesh.userData.top || 1, ghostMesh.position.z).project(camera);
+  const d = $('delta');
+  d.style.left = Math.max(50, Math.min(innerWidth - 50, (v.x + 1) / 2 * innerWidth)) + 'px';
+  d.style.top = Math.max(110, (1 - v.y) / 2 * innerHeight - 4) + 'px';
+}
+
+// ---------- input ----------
+const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2(), groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const LIFT = 46; // pick the cell a bit above the finger so the building is visible
+function cellAt(px, py) {
+  badCell = null;
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  ndc.set(((px - rect.left) / rect.width) * 2 - 1, -((py - LIFT - rect.top) / rect.height) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const p = new THREE.Vector3();
+  if (!raycaster.ray.intersectPlane(groundPlane, p)) return null;
+  const c = Math.round(p.x + (COLS - 1) / 2), r = Math.round(p.z + (ROWS - 1) / 2);
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return null;
+  if (Math.abs(p.x - cellX(c)) > 0.6 || Math.abs(p.z - cellZ(r)) > 0.6) return null;
+  if (grid[r][c]) { badCell = { r, c }; return null; }
+  return { r, c };
+}
+let dragId = null, badCell = null;
+cards.forEach((el, i) => {
+  el.addEventListener('pointerdown', (e) => {
+    initAudio();
+    if (phase !== 'play' || used[i] || !offers[i]) return;
+    e.preventDefault(); e.stopPropagation();
+    selected = i; renderCards(); sfx.pick();
+    dragId = e.pointerId;
+    setGhost(offers[i], null);
+  });
+});
+canvas.addEventListener('pointerdown', (e) => {
+  initAudio();
+  if (phase !== 'play' || selected < 0) return;
+  dragId = e.pointerId;
+  setGhost(offers[selected], cellAt(e.clientX, e.clientY));
+});
+addEventListener('pointermove', (e) => {
+  if (phase !== 'play' || dragId !== e.pointerId || selected < 0) return;
+  setGhost(offers[selected], cellAt(e.clientX, e.clientY));
+});
+function endDrag(e, cancel) {
+  if (dragId !== e.pointerId) return;
+  dragId = null;
+  if (phase !== 'play' || selected < 0) return;
+  const cell = cancel ? null : cellAt(e.clientX, e.clientY);
+  if (cell) place(offers[selected], cell);
+  else { if (badCell && !cancel) { tone(140, 0.18, 'square', 0.06); } badCell = null; setGhost(offers[selected], null); }
+}
+addEventListener('pointerup', (e) => endDrag(e, false));
+addEventListener('pointercancel', (e) => endDrag(e, true));
+
+function place(type, cell) {
+  setGhost(type, null);
+  if (ghostMesh) { scene.remove(ghostMesh); ghostMesh = null; ghostType = null; }
+  const b = addBuilding(type, cell.r, cell.c, true);
+  const before = current;
+  recompute();
+  sfx.place(b.f);
+  // sound for newly sunny floors of the new building
+  const arr = current.get(b); let k = 0;
+  arr.forEach((v) => { if (v >= NEED) { const kk = k++; setTimeout(() => sfx.sunny(kk + 2), 180 + kk * 90); } });
+  if (k) floatLabel(b, T.gain(k), 'g', 0.25);
+  showDiff(before, current, 0.45, b);
+  placedInSeason++;
+  hideHint();
+  if (placedInSeason >= PER_SEASON) { offers = []; renderCards(); startTally(); }
+  else { newOffers(); updateHud(); }
+}
+
+// ---------- floating labels ----------
+const floats = [];
+function floatLabel(b, text, cls, delay = 0) {
+  const el = document.createElement('div'); el.className = 'flt ' + cls; el.textContent = text; el.style.opacity = 0;
+  document.body.appendChild(el);
+  floats.push({ el, b, t: -delay });
+}
+function updateFloats(dt) {
+  for (let i = floats.length - 1; i >= 0; i--) {
+    const f = floats[i]; f.t += dt;
+    if (f.t < 0) continue;
+    const v = new THREE.Vector3(f.b.x, f.b.top + 0.3, f.b.z).project(camera);
+    f.el.style.left = ((v.x + 1) / 2 * W) + 'px';
+    f.el.style.top = ((1 - v.y) / 2 * H - f.t * 22) + 'px';
+    f.el.style.opacity = f.t < 0.15 ? f.t / 0.15 : Math.max(0, 1 - (f.t - 1.1) / 0.5);
+    if (f.t > 1.6) { f.el.remove(); floats.splice(i, 1); }
+  }
+}
+function showDiff(before, after, delay, skip) {
+  let n = 0;
+  for (const b of buildings) {
+    if (b === skip) continue;
+    const x = before.get(b), y = after.get(b); if (!x || !y) continue;
+    let lost = 0, gained = 0;
+    for (let i = 0; i < b.f; i++) { if (x[i] >= NEED && y[i] < NEED) lost++; if (x[i] < NEED && y[i] >= NEED) gained++; }
+    const d = delay + n * 0.12;
+    if (lost) { floatLabel(b, '☁−' + lost, 'r', d); setTimeout(() => sfx.lose(), d * 1000); n++; }
+    if (gained) { floatLabel(b, '☀+' + gained, 'g', d); setTimeout(() => sfx.sunny(n + 3), d * 1000); n++; }
+  }
+}
+
+// ---------- seasons / tally ----------
+function showBanner(t, s, dur = 2200) {
+  const b = $('banner'); b.querySelector('.t').textContent = t; b.querySelector('.s').textContent = s || ''; b.classList.add('on');
+  bannerTimer = dur / 1000;
+}
+function startTally() {
+  phase = 'tally'; document.body.classList.add('tally'); updateHud();
+  const pops = [];
+  for (const b of buildings) current.get(b).forEach((v, i) => { if (v >= NEED) pops.push({ b, i }); });
+  pops.sort((a, b) => (a.b.r - b.b.r) || (a.b.c - b.b.c) || (a.i - b.i));
+  tally = { t: 0, pops, idx: 0, gained: 0, sweep: 1.2 };
+  showBanner(T.tally(T.seasons[season]), '', 1500);
+}
+function updateTally(dt) {
+  tally.t += dt;
+  if (tally.t < tally.sweep) { dayT = 0.05 + 0.9 * (tally.t / tally.sweep); return; }
+  dayT = 0.5;
+  const step = Math.max(0.035, Math.min(0.1, 1.8 / Math.max(1, tally.pops.length)));
+  const want = Math.floor((tally.t - tally.sweep) / step);
+  while (tally.idx < tally.pops.length && tally.idx <= want) {
+    const p = tally.pops[tally.idx];
+    for (const w of p.b.mesh.userData.floors[p.i]) w.material = WIN.pop;
+    p.b.bump = 1;
+    setTimeout(() => { for (const w of p.b.mesh.userData.floors[p.i]) w.material = WIN.happy; }, 140);
+    sfx.sunny(tally.idx);
+    score++; tally.gained++; tally.idx++;
+    $('score').textContent = score;
+  }
+  if (tally.idx >= tally.pops.length && tally.t > tally.sweep + step * tally.pops.length + 0.6) {
+    seasonScores.push(tally.gained);
+    tally = null;
+    if (season >= 3) { finish(); return; }
+    season++; placedInSeason = 0; phase = 'play'; document.body.classList.remove('tally');
+    applySeasonLook();
+    const before = current;
+    recompute(); newOffers();
+    showDiff(before, current, 0.6);
+    showBanner(T.seasons[season], T.seasonSub[season], 2600);
+    sfx.season();
+  }
+}
+function applySeasonLook() {
+  const S = SEASONS[season];
+  grassMat.color.setHex(S.grass);
+  treeMat.color.setHex(season === 2 ? 0xd98a3a : season === 3 ? 0xdfe8ea : 0x5fa24a);
+  bigTreeMat.color.setHex(season === 2 ? 0xe0782a : 0x3f8f3a);
+  for (const b of buildings) if (b.type === 'tree') b.mesh.children[1].visible = season !== 3;
+}
+function finish() {
+  phase = 'result'; document.body.classList.remove('tally'); resultAt = performance.now();
+  const newBest = score > best; if (newBest) { best = score; saveBest(); }
+  signal('end', { score });
+  sfx.end();
+  $('rScore').textContent = score;
+  $('rBest').innerHTML = newBest ? '<span class="nb">' + T.newBest + '</span>' : T.best(best);
+  $('rSeasons').innerHTML = seasonScores.map((v, i) => '<div>' + T.seasons[i] + ' ' + v + '</div>').join('');
+  let rk = T.ranks[0][1]; for (const [th, nm] of T.ranks) if (score >= th) rk = nm;
+  $('rRank').textContent = '🏠 ' + rk;
+  $('result').classList.remove('hide');
+}
+
+// ---------- start ----------
+let hintTimer = 0;
+function showHint() { const h = $('hint'); h.textContent = T.hint; h.style.opacity = 1; hintTimer = 6; }
+function hideHint() { $('hint').style.opacity = 0; hintTimer = 0; }
+function startGame() {
+  clearTown(); season = 0; placedInSeason = 0; score = 0; seasonScores = []; phase = 'play';
+  applySeasonLook();
+  // an old town: two houses and two big trees, different every game
+  const cells = []; for (let r = 1; r < ROWS; r++) for (let c = 0; c < COLS; c++) cells.push([r, c]);
+  for (let i = cells.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [cells[i], cells[j]] = [cells[j], cells[i]]; }
+  ['house', 'house', 'tree', 'tree'].forEach((t, i) => addBuilding(t, cells[i][0], cells[i][1], false));
+  recompute(); newOffers();
+  $('title').classList.add('hide'); $('result').classList.add('hide'); document.body.classList.remove('title');
+  showBanner(T.seasons[0], T.seasonSub[0], 2000);
+  setTimeout(() => { if (phase === 'play' && placedInSeason === 0 && season === 0) showHint(); }, 2100);
+  signal('start');
+  sfx.season();
+}
+function demoTown() {
+  clearTown();
+  const demo = [['tower', 0, 1], ['mansion', 0, 3], ['apt', 1, 0], ['mansion', 1, 2], ['apt', 2, 4], ['house', 3, 1], ['house', 3, 3], ['apt', 4, 0], ['house', 5, 2], ['house', 4, 4]];
+  for (const [t, r, c] of demo) addBuilding(t, r, c, false);
+  recompute();
+}
+$('title').addEventListener('pointerdown', (e) => { initAudio(); if (phase === 'title') startGame(); });
+$('result').addEventListener('pointerdown', (e) => { initAudio(); if (phase === 'result' && performance.now() - resultAt > 700) startGame(); });
+
+// ---------- layout ----------
+let W = 0, H = 0;
+function resize() {
+  W = Math.max(1, innerWidth); H = Math.max(1, innerHeight);
+  renderer.setSize(W, H, false);
+  camera.aspect = W / H;
+  const vf = camera.fov * D2R, hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);
+  const needW = COLS / 2 + 1.1, needV = 5.0;
+  const dist = Math.max(needW / Math.tan(hf / 2), needV / Math.tan(vf / 2));
+  const el = 48 * D2R, az = 16 * D2R;
+  camera.position.set(Math.sin(az) * Math.cos(el) * dist, Math.sin(el) * dist, Math.cos(az) * Math.cos(el) * dist + 0.3);
+  camera.lookAt(0, 0.5, 0.3);
+  camera.updateProjectionMatrix();
+  lastPreviewKey = '';
+}
+addEventListener('resize', resize);
+resize();
+
+// ---------- loop ----------
+const skyA = new THREE.Color(), skyB = new THREE.Color(), tmpC = new THREE.Color();
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (W !== innerWidth || H !== innerHeight) resize();
+  if (phase === 'tally') updateTally(dt);
+  else { dayT += dt / 9; if (dayT > 0.9) dayT = 0.1; }
+  const sd = sunDir(season, dayT);
+  sun.position.set(sd.x * 20, sd.y * 20, sd.z * 20); sun.target.position.set(0, 0, 0);
+  const S = SEASONS[season], elev = Math.sin(Math.PI * dayT);
+  sun.color.setHex(S.light).lerp(tmpC.setHex(0xffb070), 1 - Math.min(1, elev * 1.6));
+  sun.intensity = 2.0 + 1.2 * elev;
+  skyA.setHex(S.sky[0]); skyB.setHex(S.sky[1]);
+  scene.background.copy(skyA).lerp(skyB, 1 - Math.min(1, elev * 1.5));
+  // sundial
+  const ang = Math.PI * dayT; const sEl = document.querySelector('#dial .sun');
+  sEl.style.left = (35 + 33 * Math.cos(ang)) + 'px'; sEl.style.top = (35 - 33 * Math.sin(ang)) + 'px';
+  // grow / bump animations
+  for (const b of buildings) {
+    if (b.grow < 1) { b.grow = Math.min(1, b.grow + dt * 4); const k = b.grow - 1; b.mesh.scale.y = Math.max(0.01, 1 + 2.7 * k * k * k + 1.7 * k * k); }
+    if (b.bump > 0) { b.bump = Math.max(0, b.bump - dt * 5); const s = 1 + 0.08 * Math.sin(b.bump * Math.PI); b.mesh.scale.set(s, b.mesh.scale.y, s); }
+  }
+  if (bannerTimer > 0) { bannerTimer -= dt; if (bannerTimer <= 0) $('banner').classList.remove('on'); }
+  if (hintTimer > 0) { hintTimer -= dt; if (hintTimer <= 0) hideHint(); }
+  if (phase === 'play' && (season === 0 || season === 1)) { chirpT -= dt; if (chirpT < 0) { chirpT = 5 + Math.random() * 7; sfx.chirp(); } }
+  positionDelta();
+  updateFloats(dt);
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+// texts
+$('tTitle').innerHTML = T.title; $('tHow').innerHTML = T.how; $('tTap').textContent = T.tap; $('rTap').textContent = T.again;
+$('scoreLbl').textContent = T.scoreLbl; $('rHead').textContent = T.resHead; $('rUnit').textContent = T.unit;
+document.title = T.title.replace('<br>', '');
+const dl = document.createElement('div'); dl.className = 'lbl'; dl.style.right = '0'; dl.textContent = T.morning; $('dial').appendChild(dl);
+const dl2 = document.createElement('div'); dl2.className = 'lbl'; dl2.style.left = '0'; dl2.textContent = T.evening; $('dial').appendChild(dl2);
+demoTown();
+updateHud();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
