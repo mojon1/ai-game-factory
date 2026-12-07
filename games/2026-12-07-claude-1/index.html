@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>つまんで！おはし弁当</title>
+<style>
+html, body, canvas, * { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+html, body { overscroll-behavior: none; margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #6b4a2e; }
+canvas { display: block; width: 100vw; height: 100dvh; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+'use strict';
+for (const t of ['contextmenu', 'selectstart', 'gesturestart']) addEventListener(t, (e) => e.preventDefault(), { passive: false });
+const signal = (type, data = {}) => { try { parent.postMessage({ agf: type, ...data }, '*'); } catch (e) {} };
+const LANG = new URLSearchParams(location.search).get('lang') || (/^ja/i.test(navigator.language) ? 'ja' : 'en');
+const T = {
+  ja: {
+    title: 'つまんで！おはし弁当', title2: '',
+    how1: '2本の指で おはしを 開いて とじる',
+    how2: 'おかずを そっと つまんで お弁当箱へ',
+    how3: 'つよく つまむと ぴゅっと とびだすよ',
+    tap: 'タップでスタート', again: 'タップでもう一度',
+    hint2: '2本の指で つまもう（指の上に おはしの先）', hint1: 'もう1本の指で はさんで つまむ',
+    score: 'てん', best: 'ベスト', newBest: 'ベスト更新！', bento: 'おべんとう', time: 'のこり',
+    over: 'おしまい！', packed: 'つめた おかず', boxes: 'できた お弁当',
+    weak: 'ゆるい！', strong: 'つよい！', good: 'ちょうど', done: 'できあがり！', lucky: 'ラッキー！',
+    names: { mame: 'まめ', tama: 'うずら', tofu: 'とうふ', konn: 'こんにゃく', ume: 'うめぼし', tako: 'たこウインナー' },
+    maxc: 'ていねい 最高', broke: 'くずれた…', slip: 'ずるっ', plus: '+', secs: '秒', combo: 'ていねい', comboBreak: 'ていねい ストップ',
+  },
+  en: {
+    title: 'Pinch! Chopstick Bento', title2: '',
+    how1: 'Two fingers open and close the chopsticks',
+    how2: 'Gently pick up food and pack the bento box',
+    how3: 'Squeeze too hard and it shoots away!',
+    tap: 'Tap to start', again: 'Tap to play again',
+    hint2: 'Pinch with two fingers (tips are above them)', hint1: 'Add a second finger to pinch',
+    score: 'pts', best: 'Best', newBest: 'New best!', bento: 'Bento', time: 'Time',
+    over: 'Time up!', packed: 'Food packed', boxes: 'Bentos made',
+    weak: 'Too loose!', strong: 'Too hard!', good: 'Just right', done: 'Bento done!', lucky: 'Lucky!',
+    names: { mame: 'bean', tama: 'quail egg', tofu: 'tofu', konn: 'konjac', ume: 'umeboshi', tako: 'octo-sausage' },
+    maxc: 'Best neat streak', broke: 'Crumbled…', slip: 'Slip!', plus: '+', secs: 's', combo: 'Neat', comboBreak: 'Streak lost',
+  },
+}[LANG === 'ja' ? 'ja' : 'en'];
+
+const FONT = 'system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif';
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+let W = 360, H = 640, DPR = 1, S = 1;
+
+// ---- food types (sizes in base px at S=1; squeeze window in tip px) ----
+// hold: min squeeze to keep it while still / slip: extra squeeze needed per px/s of movement
+// crush: squeeze above this → squirt or break
+const FOODS = {
+  mame: { r: 10, hold: 0.6, crush: 6.5, slip: 0.0035, fail: 'squirt', pts: 10, col: '#d9b45f', col2: '#a8822f' },
+  tama: { r: 13, hold: 0.8, crush: 4.6, slip: 0.0030, fail: 'squirt', pts: 20, col: '#f3eee2', col2: '#bdb6a3' },
+  tofu: { r: 17, hold: 0.5, crush: 3.8, slip: 0.0060, fail: 'break', pts: 30, col: '#fbf8ef', col2: '#d9d2bd', sq: true },
+  konn: { r: 15, hold: 3.6, crush: 11, slip: 0.0110, fail: 'squirt', pts: 20, col: '#7d7a76', col2: '#55524e', tri: true },
+  ume: { r: 12, hold: 1.0, crush: 5.0, slip: 0.0040, fail: 'break', pts: 20, col: '#c8283a', col2: '#8e1527' },
+  tako: { r: 14, hold: 1.4, crush: 7.5, slip: 0.0050, fail: 'squirt', pts: 20, col: '#e0503e', col2: '#a8342a' },
+};
+const ORDERS = [
+  { mame: 3 },
+  { tama: 3 },
+  { tofu: 2, mame: 2 },
+  { konn: 2, tama: 2 },
+  { ume: 2, tofu: 1, mame: 2 },
+  { tako: 2, konn: 1, tama: 2 },
+];
+const START_TIME = 45, BONUS_TIME = 14;
+
+// ---- audio ----
+let AC = null, master = null;
+function audioInit() {
+  try {
+    if (!AC) {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      master = AC.createGain(); master.gain.value = 0.5; master.connect(AC.destination);
+    }
+    if (AC.state !== 'running') AC.resume();
+  } catch (e) {}
+}
+function tone(f, dur, type = 'sine', vol = 0.2, slide = 0, delay = 0) {
+  if (!AC) return;
+  try {
+    const t = AC.currentTime + delay;
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f * slide), t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
+  } catch (e) {}
+}
+let noiseBuf = null;
+function noise(dur, freq, q = 1, vol = 0.2, delay = 0, type = 'bandpass') {
+  if (!AC) return;
+  try {
+    if (!noiseBuf) {
+      noiseBuf = AC.createBuffer(1, AC.sampleRate * 0.5, AC.sampleRate);
+      const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const t = AC.currentTime + delay;
+    const s = AC.createBufferSource(); s.buffer = noiseBuf;
+    const f = AC.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = AC.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(master); s.start(t); s.stop(t + dur + 0.02);
+  } catch (e) {}
+}
+const SND = {
+  click() { noise(0.035, 3200, 6, 0.25); tone(1900, 0.03, 'triangle', 0.05); },
+  grab() { noise(0.04, 1800, 4, 0.18); tone(620, 0.06, 'sine', 0.08, 1.3); },
+  squirt() { tone(900, 0.25, 'sine', 0.16, 0.25); noise(0.12, 2500, 1.5, 0.15); },
+  breakIt() { noise(0.25, 700, 0.8, 0.25); tone(220, 0.2, 'triangle', 0.08, 0.6); },
+  slip() { tone(500, 0.18, 'triangle', 0.1, 0.5); noise(0.08, 1200, 2, 0.08); },
+  drop() { noise(0.06, 500, 1, 0.22); tone(160, 0.08, 'sine', 0.12, 0.7); },
+  pack(n) { const sc = [523, 587, 659, 784, 880, 1047, 1175, 1319]; const f = sc[Math.min(n, sc.length - 1)]; tone(f, 0.25, 'triangle', 0.16); tone(f * 2, 0.12, 'sine', 0.05, 1, 0.01); noise(0.05, 600, 1, 0.12); },
+  done() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.3, 'triangle', 0.14, 1, i * 0.08)); tone(1568, 0.5, 'sine', 0.06, 1, 0.34); },
+  tick() { tone(1400, 0.04, 'square', 0.04); },
+  over() { [784, 659, 523, 392].forEach((f, i) => tone(f, 0.28, 'triangle', 0.12, 1, i * 0.12)); },
+  start() { tone(660, 0.1, 'triangle', 0.12); tone(990, 0.15, 'triangle', 0.12, 1, 0.08); },
+};
+let creakT = 0;
+
+// ---- layout ----
+const L = { plate: { x: 0, y: 0, r: 0 }, box: { x: 0, y: 0, w: 0, h: 0 }, off: 95 };
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = Math.max(1, innerWidth); H = Math.max(1, innerHeight);
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  S = Math.max(0.5, Math.min(W / 360, H / 640));
+  L.off = 92 * S;
+  L.plate.x = W / 2; L.plate.y = H * 0.27; L.plate.r = Math.min(W * 0.4, 112 * S);
+  L.box.w = Math.min(W * 0.78, 270 * S); L.box.h = 128 * S;
+  L.box.x = W / 2 - L.box.w / 2; L.box.y = H * 0.5;
+  makeTable();
+}
+addEventListener('resize', resize);
+
+// ---- table background (pre-rendered) ----
+let tableCv = null;
+function makeTable() {
+  tableCv = document.createElement('canvas');
+  tableCv.width = Math.round(W * DPR); tableCv.height = Math.round(H * DPR);
+  const g = tableCv.getContext('2d'); g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const grd = g.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, '#a5764a'); grd.addColorStop(1, '#8a5e38');
+  g.fillStyle = grd; g.fillRect(0, 0, W, H);
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  g.lineWidth = 1;
+  for (let i = 0; i < 70; i++) {
+    const x = rnd() * W; g.strokeStyle = `rgba(70,40,15,${0.05 + rnd() * 0.08})`;
+    g.beginPath(); g.moveTo(x, 0);
+    for (let y = 0; y <= H; y += 20) g.lineTo(x + Math.sin(y * 0.01 + i) * 6 * rnd(), y);
+    g.stroke();
+  }
+  // placemat stripe
+  g.fillStyle = 'rgba(255,240,215,0.08)'; g.fillRect(0, H * 0.84, W, H * 0.16);
+}
+
+// ---- state ----
+let mode = 'title'; // title | play | over
+let items = [], parts = [], floats = [];
+let combo = 0, comboPop = 0, maxCombo = 0;
+let score = 0, best = 0, timeLeft = START_TIME, stage = 0, packedCount = 0, boxCount = 0;
+let overAt = 0, playStart = 0, hintT = 0, lowTick = 0, boxAnim = 0, completeT = 0;
+let held = null, slipAcc = 0, tension = 0, tipVel = 0;
+let lastTip = null;
+const fingers = new Map();
+let tipGapS = 30; // smoothed tip gap
+const tip = { a: { x: 0, y: 0 }, b: { x: 0, y: 0 }, m: { x: 0, y: 0 }, gap: 30, on: false, fa: null, fb: null, single: false };
+let gauge = { show: 0, sq: 0, need: 0, crush: 1, f: null };
+
+// save
+let saved = null;
+addEventListener('message', (e) => { if (e.data && e.data.agf === 'loaded' && e.data.data) { saved = e.data.data; if (typeof saved.best === 'number') best = Math.max(best, saved.best); } });
+try { parent.postMessage({ agf: 'load' }, '*'); } catch (e) {}
+
+function boxInner() { const b = L.box, p = 10 * S; return { x: b.x + p, y: b.y + p, w: b.w - p * 2, h: b.h - p * 2 }; }
+function inBox(x, y, r) { const b = boxInner(); return x > b.x + r * 0.3 && x < b.x + b.w - r * 0.3 && y > b.y + r * 0.3 && y < b.y + b.h - r * 0.3; }
+function inPlate(x, y) { return Math.hypot(x - L.plate.x, y - L.plate.y) < L.plate.r * 0.9; }
+
+function placeOnPlate(it) {
+  for (let k = 0; k < 60; k++) {
+    const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * (L.plate.r * 0.72 - it.r);
+    const x = L.plate.x + Math.cos(a) * d, y = L.plate.y + Math.sin(a) * d;
+    if (items.every((o) => o === it || o.state === 'gone' || Math.hypot(o.x - x, o.y - y) > o.r + it.r + 4 * S)) { it.x = x; it.y = y; return; }
+  }
+  it.x = L.plate.x + (Math.random() - 0.5) * L.plate.r; it.y = L.plate.y + (Math.random() - 0.5) * L.plate.r * 0.6;
+}
+function makeItem(type) {
+  const f = FOODS[type];
+  return { type, f, r: f.r * S, x: 0, y: 0, vx: 0, vy: 0, z: 0, vz: 0, state: 'plate', rot: Math.random() * Math.PI * 2, vr: 0, sq: 0, pop: 0, respawn: 0 };
+}
+function orderFor(n) {
+  if (n < ORDERS.length) return ORDERS[n];
+  const keys = Object.keys(FOODS); const o = {}; let cnt = 5 + Math.min(3, Math.floor((n - ORDERS.length) / 2));
+  while (cnt-- > 0) { const k = keys[Math.floor(Math.random() * keys.length)]; o[k] = (o[k] || 0) + 1; }
+  return o;
+}
+function newBento() {
+  items = items.filter((i) => false);
+  const ord = orderFor(stage);
+  for (const k in ord) for (let i = 0; i < ord[k]; i++) { const it = makeItem(k); items.push(it); placeOnPlate(it); }
+  held = null; boxAnim = 1;
+}
+function startGame() {
+  audioInit(); SND.start();
+  combo = 0; maxCombo = 0; score = 0; timeLeft = START_TIME; stage = 0; packedCount = 0; boxCount = 0; parts = []; floats = [];
+  mode = 'play'; playStart = performance.now(); hintT = 5; completeT = 0;
+  newBento();
+  signal('start');
+}
+function endGame() {
+  mode = 'over'; overAt = performance.now();
+  if (held) { held.state = 'table'; held = null; }
+  const nb = score > best; if (nb) best = score;
+  overNewBest = nb;
+  SND.over();
+  signal('end', { score });
+  try { parent.postMessage({ agf: 'save', data: { best } }, '*'); } catch (e) {}
+}
+let overNewBest = false;
+
+// ---- input ----
+function ptr(e) { return { x: e.clientX, y: e.clientY, type: e.pointerType }; }
+cv.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  audioInit();
+  if (mode === 'title') { startGame(); return; }
+  if (mode === 'over') { if (performance.now() - overAt > 700) startGame(); return; }
+  if (fingers.size >= 2) return;
+  fingers.set(e.pointerId, ptr(e));
+  try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+}, { passive: false });
+cv.addEventListener('pointermove', (e) => {
+  if (!fingers.has(e.pointerId)) return;
+  e.preventDefault();
+  fingers.set(e.pointerId, ptr(e));
+}, { passive: false });
+function lift(e) {
+  if (!fingers.has(e.pointerId)) return;
+  fingers.delete(e.pointerId);
+}
+cv.addEventListener('pointerup', lift);
+cv.addEventListener('pointercancel', lift);
+cv.addEventListener('lostpointercapture', lift);
+
+// ---- update ----
+function computeTips(dt) {
+  const fs = [...fingers.values()];
+  const prevM = { x: tip.m.x, y: tip.m.y }, wasOn = tip.on;
+  if (fs.length === 0) { tip.on = false; tip.fa = tip.fb = null; return; }
+  let targetGap, mx, my, ux = 1, uy = 0;
+  if (fs.length >= 2) {
+    const a = fs[0], b = fs[1];
+    mx = (a.x + b.x) / 2; my = (a.y + b.y) / 2;
+    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+    if (d > 1) { ux = dx / d; uy = dy / d; if (ux < 0) { ux = -ux; uy = -uy; } }
+    targetGap = Math.max(0, Math.min(60 * S, (d - 40 * S) * 0.25));
+    tip.fa = a; tip.fb = b; tip.single = false; tip.off = L.off * 0.8 + Math.abs(dy) / 2;
+  } else {
+    const a = fs[0]; mx = a.x; my = a.y; tip.single = true; tip.off = L.off;
+    if (a.type === 'mouse') {
+      // mouse fallback: auto-grip the food under the tips gently
+      const it = held || nearestFood(mx, my - L.off);
+      targetGap = it ? Math.max(0, it.r * 2 - (it.f.hold + (it.f.crush - it.f.hold) * 0.55) * S) : 0;
+    } else targetGap = 34 * S;
+    tip.fa = { x: mx - 26 * S, y: my + 4 * S }; tip.fb = { x: mx + 26 * S, y: my - 4 * S };
+  }
+  const k = 1 - Math.exp(-dt / 0.035);
+  tipGapS = wasOn ? tipGapS + (targetGap - tipGapS) * k : targetGap;
+  tip.gap = tipGapS;
+  tip.offS = wasOn ? tip.offS + (tip.off - tip.offS) * k : tip.off;
+  tip.m.x = mx; tip.m.y = my - tip.offS;
+  tip.ux = ux; tip.uy = uy;
+  tip.on = true;
+  if (wasOn && dt > 0) {
+    const v = Math.hypot(tip.m.x - prevM.x, tip.m.y - prevM.y) / dt / S;
+    tipVel += (v - tipVel) * (1 - Math.exp(-dt / 0.06));
+  } else tipVel = 0;
+}
+function nearestFood(x, y) {
+  let bestIt = null, bd = 1e9;
+  for (const it of items) {
+    if (it.state !== 'plate' && it.state !== 'table') continue;
+    if (it.z > 2) continue;
+    const d = Math.hypot(it.x - x, it.y - y);
+    if (d < it.r * 1.0 + 4 * S && d < bd) { bd = d; bestIt = it; }
+  }
+  return bestIt;
+}
+let prevGap = 99;
+function updateGrip(dt) {
+  if (!tip.on) {
+    if (held) release(false);
+    gauge.show = Math.max(0, gauge.show - dt * 4);
+    prevGap = 99; return;
+  }
+  const gap = tip.gap;
+  if (!held) {
+    const it = nearestFood(tip.m.x, tip.m.y);
+    const mouseAuto = tip.single && fingers.size === 1 && [...fingers.values()][0].type === 'mouse';
+    if (it && gap <= it.r * 2 && (!tip.single || mouseAuto)) {
+      held = it; it.state = 'held'; slipAcc = 0; tension = 0;
+      it.ox = it.x - tip.m.x; it.oy = it.y - tip.m.y;
+      SND.grab(); it.pop = 1; hintT = 0;
+      // grabbed with a hard snap?
+      const sq = (it.r * 2 - gap) / S;
+      if (sq > it.f.crush) { failHeld(); }
+    } else if (gap < 2 * S && prevGap >= 2 * S) SND.click();
+  }
+  prevGap = gap;
+  if (held) {
+    const it = held, f = it.f;
+    // the food follows the tips (offset slowly eases to center)
+    it.ox *= Math.exp(-dt * 8); it.oy *= Math.exp(-dt * 8);
+    it.x = tip.m.x + it.ox; it.y = tip.m.y + it.oy;
+    it.rot += (Math.atan2(tip.uy, tip.ux) - it.rot) * 0; // keep
+    const sq = (it.r * 2 - gap) / S;
+    const need = f.hold + f.slip * tipVel;
+    it.sq = Math.max(0, Math.min(1, sq / f.crush));
+    gauge.sq = sq; gauge.need = need; gauge.crush = f.crush; gauge.f = f; gauge.show = Math.min(1, gauge.show + dt * 8);
+    if (sq < 0) { release(true); return; }
+    if (sq > f.crush) { tension += dt; if (tension > 0.06) { failHeld(); return; } } else tension = Math.max(0, tension - dt);
+    if (sq < need) { slipAcc += dt; if (slipAcc > 0.13) { slipDrop(); return; } } else slipAcc = Math.max(0, slipAcc - dt * 2);
+    // creak when near crushing
+    if (sq > f.crush * 0.75) { creakT -= dt; if (creakT <= 0) { creakT = 0.09; tone(300 + sq / f.crush * 500, 0.05, 'sawtooth', 0.025); } }
+  } else gauge.show = Math.max(0, gauge.show - dt * 4);
+}
+function release(gentle) {
+  const it = held; held = null; if (!it) return;
+  it.vx = 0; it.vy = 0; it.z = 6 * S; it.vz = 0; it.state = 'fall'; it.sq = 0;
+  landCheck(it, gentle);
+}
+function landCheck(it) {
+  // called once it touches down
+  if (inBox(it.x, it.y, it.r)) {
+    it.state = 'box'; it.z = 0; packedCount++;
+    combo++; comboPop = 1; maxCombo = Math.max(maxCombo, combo);
+    const mul = comboMul();
+    const pts = Math.round(it.f.pts * mul);
+    score += pts; floatText(it.x, it.y - it.r - 6 * S, '+' + pts + (mul > 1 ? ` ×${mul}` : ''), mul > 1 ? '#ffe680' : '#fff6c8');
+    const inBoxN = items.filter((o) => o.state === 'box').length;
+    SND.pack(inBoxN);
+    burst(it.x, it.y, '#fff3b0', 8);
+    settleBox(it);
+    if (items.every((o) => o.state === 'box')) completeBento();
+  }
+}
+function comboMul() { return combo >= 9 ? 3 : combo >= 6 ? 2.5 : combo >= 4 ? 2 : combo >= 2 ? 1.5 : 1; }
+function breakCombo() { if (combo >= 2) floatText(W / 2, 70 * S, T.comboBreak, '#ffb0a0', 1.2, 16); combo = 0; }
+function slipDrop() {
+  const it = held; held = null;
+  it.state = 'fall'; it.z = 8 * S; it.vz = 0; it.sq = 0;
+  const vx = (tip.m.x - (lastTip ? lastTip.x : tip.m.x)), vy = (tip.m.y - (lastTip ? lastTip.y : tip.m.y));
+  it.vx = vx * 20; it.vy = vy * 20;
+  breakCombo(); SND.slip(); floatText(it.x, it.y - 20 * S, T.slip, '#ffffff'); gauge.flash = 1; gauge.flashTxt = T.weak;
+}
+function failHeld() {
+  const it = held; held = null; it.sq = 0;
+  gauge.flash = 1; gauge.flashTxt = T.strong; breakCombo();
+  if (it.f.fail === 'break') {
+    SND.breakIt();
+    burst(it.x, it.y, it.f.col, 16, 1.2);
+    floatText(it.x, it.y - 22 * S, T.broke, '#ffe0e0');
+    it.state = 'gone'; it.respawn = 1.2;
+  } else {
+    SND.squirt();
+    const side = Math.random() < 0.5 ? 1 : -1;
+    const px = -tip.uy * side, py = tip.ux * side;
+    const sp = (520 + Math.random() * 260) * S;
+    it.vx = px * sp + (Math.random() - 0.5) * 120 * S; it.vy = py * sp - 120 * S;
+    it.state = 'fly'; it.z = 4 * S; it.vz = 260 * S; it.vr = (Math.random() - 0.5) * 30;
+    burst(it.x, it.y, '#ffffff', 6);
+  }
+}
+function settleBox(it) {
+  const b = boxInner();
+  for (let iter = 0; iter < 30; iter++) {
+    let moved = false;
+    for (const o of items) {
+      if (o === it || o.state !== 'box') continue;
+      const dx = it.x - o.x, dy = it.y - o.y, d = Math.hypot(dx, dy) || 0.01, min = (it.r + o.r) * 0.86;
+      if (d < min) { it.x += dx / d * (min - d) * 0.6; it.y += dy / d * (min - d) * 0.6; moved = true; }
+    }
+    it.x = Math.max(b.x + it.r * 0.8, Math.min(b.x + b.w - it.r * 0.8, it.x));
+    it.y = Math.max(b.y + it.r * 0.8, Math.min(b.y + b.h - it.r * 0.8, it.y));
+    if (!moved) break;
+  }
+}
+function completeBento() {
+  boxCount++; stage++;
+  const bonus = 50 + Math.round(timeLeft);
+  score += 50;
+  const bonusT = Math.max(8, BONUS_TIME + 2 - boxCount * 2);
+  timeLeft += bonusT;
+  SND.done();
+  floatText(W / 2, L.box.y - 18 * S, T.done + ' +50', '#ffe680', 1.6, 26);
+  floatText(W / 2, L.box.y + L.box.h + 22 * S, '+' + bonusT + T.secs, '#c8ffc8', 1.6, 20);
+  for (let i = 0; i < 26; i++) burst(L.box.x + Math.random() * L.box.w, L.box.y + Math.random() * L.box.h, ['#ffe680', '#ff9fb0', '#a8f0ff'][i % 3], 1, 1.5);
+  completeT = 1.4;
+}
+function burst(x, y, col, n, spd = 1) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, s = (60 + Math.random() * 180) * S * spd;
+    parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.5 + Math.random() * 0.4, col, r: (1.5 + Math.random() * 2.5) * S });
+  }
+}
+function floatText(x, y, txt, col, life = 1, size = 18) { floats.push({ x, y, txt, col, life, max: life, size }); }
+
+function updateItems(dt) {
+  for (const it of items) {
+    it.pop = Math.max(0, it.pop - dt * 4);
+    if (it.state === 'gone') {
+      it.respawn -= dt;
+      if (it.respawn <= 0) { it.state = 'plate'; placeOnPlate(it); it.pop = 1; it.z = 30 * S; it.vz = 0; it.state = 'fall'; it.vx = it.vy = 0; }
+      continue;
+    }
+    if (it.state === 'fly' || it.state === 'fall' || it.state === 'table' || it.state === 'plate') {
+      if (it.state === 'fly' || it.state === 'fall') {
+        it.vz -= 1400 * S * dt; it.z += it.vz * dt;
+        it.x += it.vx * dt; it.y += it.vy * dt; it.rot += it.vr * dt;
+        // walls (stay on table)
+        const m = it.r;
+        if (it.x < m) { it.x = m; it.vx = Math.abs(it.vx) * 0.5; }
+        if (it.x > W - m) { it.x = W - m; it.vx = -Math.abs(it.vx) * 0.5; }
+        if (it.y < 56 * S + m) { it.y = 56 * S + m; it.vy = Math.abs(it.vy) * 0.5; }
+        if (it.y > H - L.off - 10 * S) { it.y = H - L.off - 10 * S; it.vy = -Math.abs(it.vy) * 0.5; }
+        if (it.z <= 0) {
+          it.z = 0;
+          if (Math.abs(it.vz) > 180 * S && it.state === 'fly') { it.vz = -it.vz * 0.35; SND.drop(); }
+          else {
+            it.vz = 0; it.vx *= 0.3; it.vy *= 0.3; it.vr = 0;
+            const wasFly = it.state === 'fly';
+            it.state = inPlate(it.x, it.y) ? 'plate' : 'table';
+            if (inBox(it.x, it.y, it.r)) { if (wasFly) floatText(it.x, it.y - 30 * S, T.lucky, '#c8ffc8'); landCheck(it); }
+            else if (wasFly || Math.hypot(it.vx, it.vy) > 1) SND.drop();
+          }
+        }
+      } else {
+        it.x += it.vx * dt; it.y += it.vy * dt; it.vx *= Math.exp(-dt * 8); it.vy *= Math.exp(-dt * 8);
+      }
+    }
+  }
+  // soft separation of loose items
+  const loose = items.filter((i) => (i.state === 'plate' || i.state === 'table') && i.z === 0);
+  for (let i = 0; i < loose.length; i++) for (let j = i + 1; j < loose.length; j++) {
+    const a = loose[i], b = loose[j]; const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 0.01, min = a.r + b.r;
+    if (d < min) { const p = (min - d) / 2 / d; a.x -= dx * p; a.y -= dy * p; b.x += dx * p; b.y += dy * p; }
+  }
+  for (const it of loose) {
+    // loose items cannot be inside the box (they would be packed) → push out gently
+    if (inBox(it.x, it.y, it.r)) landCheck(it);
+  }
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
+  if (mode === 'play') {
+    computeTips(dt);
+    updateGrip(dt);
+    lastTip = { x: tip.m.x, y: tip.m.y };
+    updateItems(dt);
+    if (completeT > 0) { completeT -= dt; if (completeT <= 0) newBento(); }
+    else timeLeft -= dt;
+    hintT -= dt; comboPop = Math.max(0, comboPop - dt * 3);
+    boxAnim = Math.max(0, boxAnim - dt * 3);
+    if (timeLeft <= 5 && timeLeft > 0) { const s = Math.ceil(timeLeft); if (s !== lowTick) { lowTick = s; SND.tick(); } }
+    if (timeLeft <= 0) { timeLeft = 0; endGame(); }
+  } else if (mode === 'over') {
+    updateItems(dt);
+  }
+  for (const p of parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.95; p.vy *= 0.95; p.life -= dt; }
+  parts = parts.filter((p) => p.life > 0);
+  for (const f of floats) { f.y -= 30 * S * dt; f.life -= dt; }
+  floats = floats.filter((f) => f.life > 0);
+  if (gauge.flash) gauge.flash = Math.max(0, gauge.flash - dt * 1.5);
+  draw(now);
+  requestAnimationFrame(frame);
+}
+
+// ---- drawing ----
+function fitText(txt, maxW, size, weight = '700') {
+  let s = size; ctx.font = `${weight} ${s}px ${FONT}`;
+  while (ctx.measureText(txt).width > maxW && s > 12) { s -= 1; ctx.font = `${weight} ${s}px ${FONT}`; }
+  return s;
+}
+function drawPlate() {
+  const p = L.plate;
+  ctx.fillStyle = 'rgba(40,20,5,0.25)'; ctx.beginPath(); ctx.ellipse(p.x + 5 * S, p.y + 8 * S, p.r, p.r * 0.97, 0, 0, Math.PI * 2); ctx.fill();
+  const g = ctx.createRadialGradient(p.x - p.r * 0.3, p.y - p.r * 0.3, p.r * 0.1, p.x, p.y, p.r);
+  g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#e4e8ec');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+  const g2 = ctx.createRadialGradient(p.x - p.r * 0.2, p.y - p.r * 0.2, p.r * 0.1, p.x, p.y, p.r * 0.9);
+  g2.addColorStop(0, '#5f86b8'); g2.addColorStop(1, '#3f6497');
+  ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.88, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1.5 * S;
+  for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (0.3 + k * 0.2), 0, Math.PI * 2); ctx.stroke(); }
+  ctx.strokeStyle = '#2c4f80'; ctx.lineWidth = 3 * S; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.88, 0, Math.PI * 2); ctx.stroke();
+}
+function drawBox() {
+  const b = L.box; const off = boxAnim * -40 * S;
+  ctx.save(); ctx.translate(0, off); ctx.globalAlpha = 1 - boxAnim * 0.6;
+  ctx.fillStyle = 'rgba(40,20,5,0.3)'; roundRect(b.x + 6 * S, b.y + 9 * S, b.w, b.h, 14 * S); ctx.fill();
+  ctx.fillStyle = '#1d1416'; roundRect(b.x, b.y, b.w, b.h, 14 * S); ctx.fill();
+  const i = boxInner();
+  const g = ctx.createLinearGradient(0, i.y, 0, i.y + i.h); g.addColorStop(0, '#b3202b'); g.addColorStop(1, '#8c1420');
+  ctx.fillStyle = g; roundRect(i.x, i.y, i.w, i.h, 8 * S); ctx.fill();
+  // rice half (left) for charm
+  ctx.fillStyle = '#fbfbf6'; roundRect(i.x + 4 * S, i.y + 4 * S, i.w * 0.3, i.h - 8 * S, 6 * S); ctx.fill();
+  ctx.fillStyle = '#e0e0d6';
+  for (let k = 0; k < 26; k++) { const rx = i.x + 8 * S + ((k * 37) % 100) / 100 * (i.w * 0.3 - 10 * S), ry = i.y + 8 * S + ((k * 61) % 100) / 100 * (i.h - 16 * S); ctx.beginPath(); ctx.ellipse(rx, ry, 2.2 * S, 1.2 * S, k, 0, Math.PI * 2); ctx.fill(); }
+  // umeboshi garnish on rice
+  ctx.fillStyle = '#d23040'; ctx.beginPath(); ctx.arc(i.x + 4 * S + i.w * 0.15, i.y + i.h / 2, 7 * S, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 2 * S; roundRect(b.x + 2 * S, b.y + 2 * S, b.w - 4 * S, b.h - 4 * S, 12 * S); ctx.stroke();
+  ctx.restore();
+}
+function drawLid() {
+  const b = L.box; const k = Math.max(0, Math.min(1, (1.4 - completeT - 0.45) / 0.3)); if (k <= 0) return; const e = 1 - Math.pow(1 - k, 3);
+  const y = b.y - (1 - e) * (b.h + 60 * S);
+  ctx.save(); ctx.globalAlpha = Math.min(1, k * 2);
+  ctx.fillStyle = '#1d1416'; roundRect(b.x - 2 * S, y - 2 * S, b.w + 4 * S, b.h + 4 * S, 15 * S); ctx.fill();
+  const g = ctx.createLinearGradient(b.x, y, b.x + b.w, y + b.h); g.addColorStop(0, '#3a2427'); g.addColorStop(1, '#1d1416');
+  ctx.fillStyle = g; roundRect(b.x + 5 * S, y + 5 * S, b.w - 10 * S, b.h - 10 * S, 11 * S); ctx.fill();
+  ctx.strokeStyle = '#c9a24a'; ctx.lineWidth = 2 * S; ctx.beginPath(); ctx.arc(b.x + b.w / 2, y + b.h / 2, 22 * S, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#d23040'; ctx.fillRect(b.x + b.w * 0.62, y - 2 * S, 8 * S, b.h + 4 * S);
+  ctx.restore();
+}
+function drawStack() {
+  if (!boxCount) return;
+  const n = Math.min(boxCount, 10), y0 = H - 36 * S;
+  const cols = ['#d94f4f', '#4f86d9', '#e0a83a', '#4fae6a', '#a05fc0'];
+  for (let i = 0; i < n; i++) {
+    const x = W - 30 * S - (i % 5) * 34 * S, y = y0 - Math.floor(i / 5) * 22 * S;
+    ctx.fillStyle = 'rgba(30,15,0,0.25)'; roundRect(x - 13 * S, y - 7 * S, 30 * S, 18 * S, 5 * S); ctx.fill();
+    ctx.fillStyle = cols[i % cols.length]; roundRect(x - 15 * S, y - 10 * S, 30 * S, 18 * S, 5 * S); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.35)'; for (let d = 0; d < 3; d++) { ctx.beginPath(); ctx.arc(x - 8 * S + d * 8 * S, y - 1 * S, 1.6 * S, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = cols[i % cols.length]; ctx.beginPath(); ctx.moveTo(x - 4 * S, y - 10 * S); ctx.lineTo(x - 9 * S, y - 17 * S); ctx.lineTo(x, y - 12 * S); ctx.lineTo(x + 9 * S, y - 17 * S); ctx.lineTo(x + 4 * S, y - 10 * S); ctx.fill();
+  }
+  if (boxCount > 10) { ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.font = `800 ${14 * S}px ${FONT}`; ctx.fillStyle = '#fff3d6'; ctx.fillText('×' + boxCount, W - 190 * S, y0); }
+}
+function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+
+function drawFood(it, lift = 0) {
+  const f = it.f, r = it.r;
+  const x = it.x, y = it.y - it.z - lift;
+  // shadow
+  const sh = Math.min(1, (it.z + lift) / (40 * S));
+  ctx.fillStyle = `rgba(30,15,0,${0.28 - sh * 0.12})`;
+  ctx.beginPath(); ctx.ellipse(it.x + 3 * S + (it.z + lift) * 0.3, it.y + 4 * S + (it.z + lift) * 0.5, r * (1 + sh * 0.2), r * 0.8 * (1 + sh * 0.2), 0, 0, Math.PI * 2); ctx.fill();
+  ctx.save(); ctx.translate(x, y);
+  // squish along the chopstick axis
+  const ang = it.state === 'held' ? Math.atan2(tip.uy, tip.ux) : 0;
+  ctx.rotate(ang);
+  const sq = it.sq * 0.28, pop = 1 + it.pop * 0.12;
+  ctx.scale((1 - sq) * pop, (1 + sq * 0.6) * pop);
+  ctx.rotate(it.rot - ang);
+  const g = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.1, 0, 0, r * 1.1);
+  g.addColorStop(0, '#ffffff'); g.addColorStop(0.25, f.col); g.addColorStop(1, f.col2);
+  ctx.fillStyle = g;
+  if (f.sq) {
+    roundRect(-r, -r, r * 2, r * 2, r * 0.18); ctx.fill();
+    ctx.strokeStyle = 'rgba(110,95,60,0.7)'; ctx.lineWidth = 1.4 * S; ctx.stroke();
+  } else if (f.tri) {
+    ctx.beginPath(); ctx.moveTo(0, -r * 1.1); ctx.quadraticCurveTo(r * 1.15, r * 0.8, r * 0.2, r * 0.9); ctx.quadraticCurveTo(-r * 1.2, r * 0.95, 0, -r * 1.1); ctx.fill();
+    ctx.fillStyle = 'rgba(30,30,30,0.35)';
+    for (let k = 0; k < 7; k++) { ctx.beginPath(); ctx.arc(Math.sin(k * 2.3) * r * 0.45, Math.cos(k * 1.7) * r * 0.4 + r * 0.15, 1.1 * S, 0, Math.PI * 2); ctx.fill(); }
+  } else if (it.type === 'tako') {
+    ctx.beginPath(); ctx.ellipse(0, -r * 0.2, r * 0.85, r * 0.75, 0, 0, Math.PI * 2); ctx.fill();
+    for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.ellipse(-r * 0.6 + k * r * 0.4, r * 0.55, r * 0.17, r * 0.42, (k - 1.5) * 0.3, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = '#2a1410'; ctx.beginPath(); ctx.arc(-r * 0.28, -r * 0.2, 1.6 * S, 0, Math.PI * 2); ctx.arc(r * 0.28, -r * 0.2, 1.6 * S, 0, Math.PI * 2); ctx.fill();
+  } else if (it.type === 'tama') {
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 0.86, r, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(110,95,60,0.6)'; ctx.lineWidth = 1.3 * S; ctx.stroke();
+    ctx.fillStyle = 'rgba(120,95,60,0.45)'; for (let k = 0; k < 5; k++) { ctx.beginPath(); ctx.arc(Math.sin(k * 2.1) * r * 0.5, Math.cos(k * 1.3) * r * 0.55, 1.4 * S, 0, Math.PI * 2); ctx.fill(); }
+  } else {
+    ctx.beginPath(); ctx.ellipse(0, 0, r, r * (it.type === 'mame' ? 0.86 : 0.95), 0, 0, Math.PI * 2); ctx.fill();
+    if (it.type === 'mame') { ctx.strokeStyle = 'rgba(120,80,20,0.5)'; ctx.lineWidth = 1.2 * S; ctx.beginPath(); ctx.moveTo(-r * 0.15, -r * 0.35); ctx.lineTo(r * 0.2, -r * 0.3); ctx.stroke(); }
+    if (it.type === 'ume') { ctx.strokeStyle = 'rgba(80,0,10,0.35)'; ctx.lineWidth = 1 * S; ctx.beginPath(); ctx.arc(r * 0.1, r * 0.1, r * 0.55, 0.5, 2.2); ctx.stroke(); }
+  }
+  ctx.restore();
+}
+
+function drawChopsticks() {
+  if (!tip.on) return;
+  const ux = tip.ux, uy = tip.uy;
+  let g = tip.gap;
+  if (held) g = Math.max(g, held.r * 2 - 2 * S); // tips rest on the food surface
+  const ta = { x: tip.m.x - ux * g / 2, y: tip.m.y - uy * g / 2 }, tb = { x: tip.m.x + ux * g / 2, y: tip.m.y + uy * g / 2 };
+  const fa = tip.fa, fb = tip.fb;
+  // fingers order: put the finger closer to ta first
+  let A = fa, B = fb;
+  if (Math.hypot(fa.x - ta.x, fa.y - ta.y) + Math.hypot(fb.x - tb.x, fb.y - tb.y) > Math.hypot(fb.x - ta.x, fb.y - ta.y) + Math.hypot(fa.x - tb.x, fa.y - tb.y)) { A = fb; B = fa; }
+  for (const [t, f, shade] of [[ta, A, 0], [tb, B, 1]]) {
+    const dx = f.x - t.x, dy = f.y - t.y, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d;
+    const len = d + 150 * S;
+    const ex = t.x + nx * len, ey = t.y + ny * len;
+    const px = -ny, py = nx;
+    // shadow
+    ctx.fillStyle = 'rgba(30,15,0,0.22)';
+    ctx.beginPath(); ctx.moveTo(t.x + 10 * S + px * 1.5 * S, t.y + 14 * S + py * 1.5 * S); ctx.lineTo(ex + 18 * S + px * 5 * S, ey + 24 * S + py * 5 * S); ctx.lineTo(ex + 18 * S - px * 5 * S, ey + 24 * S - py * 5 * S); ctx.lineTo(t.x + 10 * S - px * 1.5 * S, t.y + 14 * S - py * 1.5 * S); ctx.fill();
+    const gr = ctx.createLinearGradient(t.x, t.y, ex, ey);
+    gr.addColorStop(0, '#3a2418'); gr.addColorStop(0.18, shade ? '#6a3e22' : '#7a4a2a'); gr.addColorStop(0.62, shade ? '#6a3e22' : '#7a4a2a'); gr.addColorStop(0.63, '#c23a2e'); gr.addColorStop(1, '#a52c22');
+    ctx.fillStyle = gr;
+    ctx.beginPath(); ctx.moveTo(t.x + px * 1.6 * S, t.y + py * 1.6 * S); ctx.lineTo(ex + px * 5 * S, ey + py * 5 * S); ctx.lineTo(ex - px * 5 * S, ey - py * 5 * S); ctx.lineTo(t.x - px * 1.6 * S, t.y - py * 1.6 * S); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,230,200,0.25)'; ctx.lineWidth = 1 * S; ctx.beginPath(); ctx.moveTo(t.x + px * 0.8 * S, t.y + py * 0.8 * S); ctx.lineTo(ex + px * 2.5 * S, ey + py * 2.5 * S); ctx.stroke();
+  }
+  // finger dots (where you touch)
+  if (!tip.single || ([...fingers.values()][0] || {}).type !== 'mouse') {
+    for (const f of [...fingers.values()]) { ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.beginPath(); ctx.arc(f.x, f.y, 22 * S, 0, Math.PI * 2); ctx.fill(); }
+  }
+}
+
+function drawGauge() {
+  if (gauge.show <= 0.01 || !gauge.f) return;
+  const w = 96 * S, h = 12 * S, x = tip.m.x - w / 2, y = tip.m.y - (held ? held.r : 12 * S) - 30 * S;
+  const max = gauge.crush * 1.25;
+  const X = (v) => x + Math.max(0, Math.min(1, v / max)) * w;
+  ctx.globalAlpha = gauge.show;
+  ctx.fillStyle = 'rgba(0,0,0,0.45)'; roundRect(x - 3 * S, y - 3 * S, w + 6 * S, h + 6 * S, 7 * S); ctx.fill();
+  ctx.fillStyle = '#5a8fd8'; ctx.fillRect(x, y, X(gauge.need) - x, h);
+  ctx.fillStyle = '#5ed46a'; ctx.fillRect(X(gauge.need), y, X(gauge.crush) - X(gauge.need), h);
+  ctx.fillStyle = '#e4483a'; ctx.fillRect(X(gauge.crush), y, x + w - X(gauge.crush), h);
+  const mx = X(gauge.sq);
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(mx, y - 2 * S); ctx.lineTo(mx - 6 * S, y - 10 * S); ctx.lineTo(mx + 6 * S, y - 10 * S); ctx.fill();
+  ctx.fillRect(mx - 1.5 * S, y, 3 * S, h);
+  ctx.globalAlpha = 1;
+}
+
+function draw(now) {
+  if (!tableCv || tableCv.width !== Math.round(W * DPR)) makeTable();
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(tableCv, 0, 0); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (mode === 'title') { drawTitle(now); return; }
+  drawPlate(); drawBox();
+  // packed + loose items on ground
+  const order = items.filter((i) => i.state !== 'gone' && i.state !== 'held').sort((a, b) => (a.z - b.z) || (a.y - b.y));
+  for (const it of order) if (it.z === 0) drawFood(it);
+  for (const it of order) if (it.z > 0) drawFood(it);
+  // tips hint target ring
+  if (mode === 'play' && tip.on && !held) {
+    const it = nearestFood(tip.m.x, tip.m.y);
+    if (it) { const near = Math.max(0, Math.min(1, 1 - (tip.gap - it.r * 2) / (14 * S))); ctx.strokeStyle = near > 0 ? `rgba(${255 - near * 160},255,${255 - near * 140},${0.55 + near * 0.4})` : 'rgba(255,255,255,0.55)'; ctx.lineWidth = 2 * S; ctx.setLineDash([4 * S, 4 * S]); ctx.beginPath(); ctx.arc(it.x, it.y, it.r + 6 * S, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
+  }
+  if (held) drawFood(held, 10 * S);
+  if (completeT > 0) drawLid();
+  drawStack();
+  if (mode === 'play') drawChopsticks();
+  for (const p of parts) { ctx.globalAlpha = Math.min(1, p.life * 2); ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  if (mode === 'play') drawGauge();
+  for (const f of floats) {
+    ctx.globalAlpha = Math.min(1, f.life / f.max * 2);
+    const s = fitText(f.txt, W * 0.9, f.size * S, '800');
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 4 * S; ctx.strokeStyle = 'rgba(40,20,5,0.8)'; ctx.strokeText(f.txt, f.x, f.y); ctx.fillStyle = f.col; ctx.fillText(f.txt, f.x, f.y);
+  }
+  ctx.globalAlpha = 1;
+  drawHUD(now);
+  if (mode === 'over') drawOver(now);
+}
+function drawHUD(now) {
+  ctx.fillStyle = 'rgba(40,22,8,0.55)'; ctx.fillRect(0, 0, W, 50 * S);
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left'; ctx.fillStyle = '#fff';
+  ctx.font = `800 ${22 * S}px ${FONT}`; ctx.fillText(String(score), 14 * S, 25 * S);
+  const sw = ctx.measureText(String(score)).width;
+  ctx.font = `600 ${14 * S}px ${FONT}`; ctx.fillStyle = '#f3dcb8'; ctx.fillText(T.score, 18 * S + sw, 28 * S);
+  ctx.textAlign = 'center'; ctx.fillStyle = '#f3dcb8'; ctx.font = `700 ${14 * S}px ${FONT}`;
+  ctx.fillText(`${T.bento} ${stage + 1}`, W / 2, (combo >= 2 ? 16 : 25) * S);
+  if (combo >= 2) { const cs = (15 + comboPop * 5) * S; ctx.font = `900 ${cs}px ${FONT}`; ctx.fillStyle = '#ffe680'; ctx.fillText(`${T.combo} ×${comboMul()}`, W / 2, 35 * S); }
+  ctx.textAlign = 'right';
+  const tl = Math.max(0, timeLeft);
+  ctx.fillStyle = tl < 6 ? (Math.floor(now / 250) % 2 ? '#ff6b5a' : '#fff') : '#fff';
+  ctx.font = `800 ${22 * S}px ${FONT}`; ctx.fillText(tl.toFixed(1), W - 14 * S, 25 * S);
+  // time bar
+  ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(0, 50 * S - 3 * S, W, 3 * S);
+  ctx.fillStyle = tl < 6 ? '#ff6b5a' : '#ffd36b'; ctx.fillRect(0, 50 * S - 3 * S, W * Math.min(1, tl / START_TIME), 3 * S);
+  // hints
+  if (mode === 'play') {
+    let h = null;
+    if (fingers.size === 1 && ([...fingers.values()][0].type !== 'mouse')) h = T.hint1;
+    else if (hintT > 0 && fingers.size === 0) h = T.hint2;
+    if (gauge.flash > 0.01) { h = null; }
+    if (h) {
+      ctx.textAlign = 'center'; const s = fitText(h, W * 0.92, 15 * S, '700');
+      ctx.fillStyle = 'rgba(30,15,5,0.6)'; roundRect(W * 0.03, H - 84 * S, W * 0.94, 32 * S, 10 * S); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.fillText(h, W / 2, H - 68 * S);
+    }
+    if (gauge.flash > 0.01) {
+      ctx.globalAlpha = Math.min(1, gauge.flash * 2);
+      ctx.textAlign = 'center'; fitText(gauge.flashTxt, W * 0.9, 24 * S, '900');
+      ctx.lineWidth = 5 * S; ctx.strokeStyle = 'rgba(40,10,5,0.8)'; ctx.strokeText(gauge.flashTxt, W / 2, H - 68 * S);
+      ctx.fillStyle = gauge.flashTxt === T.strong ? '#ff8a7a' : '#9fd0ff'; ctx.fillText(gauge.flashTxt, W / 2, H - 68 * S);
+      ctx.globalAlpha = 1;
+    }
+  }
+}
+function drawTitle(now) {
+  const t = now / 1000;
+  drawPlate();
+  // demo foods on plate
+  const demo = ['mame', 'tama', 'tofu', 'konn', 'tako', 'ume'];
+  demo.forEach((k, i) => { const a = i / demo.length * Math.PI * 2 + 0.3; const it = makeItem(k); it.x = L.plate.x + Math.cos(a) * L.plate.r * 0.45; it.y = L.plate.y + Math.sin(a) * L.plate.r * 0.45; it.rot = i; drawFood(it); });
+  // animated chopsticks pinching a bean
+  const pinch = (Math.sin(t * 2.2) + 1) / 2;
+  const demoIt = makeItem('mame'); demoIt.x = W / 2; demoIt.y = H * 0.5 + Math.sin(t * 1.1) * 6 * S; demoIt.rot = 0.4;
+  demoIt.sq = pinch > 0.6 ? (pinch - 0.6) * 1.2 : 0;
+  drawFood(demoIt, 0);
+  tip.m.x = demoIt.x; tip.m.y = demoIt.y; tip.ux = 1; tip.uy = -0.15; const n = Math.hypot(1, 0.15); tip.ux /= n; tip.uy /= n;
+  tip.offS = L.off; tip.gap = 20 * S + (1 - pinch) * 18 * S; const fg = tip.gap / 0.25 * 0.5 + 40 * S;
+  tip.fa = { x: W / 2 - fg / 2 * tip.ux, y: H * 0.5 + L.off - fg / 2 * tip.uy }; tip.fb = { x: W / 2 + fg / 2 * tip.ux, y: H * 0.5 + L.off + fg / 2 * tip.uy };
+  tip.on = true; const savedHeld = held; held = null;
+  drawChopsticks(); tip.on = false; held = savedHeld;
+  ctx.fillStyle = 'rgba(30,15,5,0.62)'; roundRect(W * 0.05, H * 0.66, W * 0.9, H * 0.3, 16 * S); ctx.fill();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  let s = fitText(T.title, W * 0.86, 34 * S, '900');
+  ctx.lineWidth = 6 * S; ctx.strokeStyle = '#4a2410'; ctx.strokeText(T.title, W / 2, H * 0.71); ctx.fillStyle = '#fff3d6'; ctx.fillText(T.title, W / 2, H * 0.71);
+  ctx.fillStyle = '#f5e3c6';
+  for (const [i, line] of [T.how1, T.how2, T.how3].entries()) { fitText(line, W * 0.84, 15 * S, '600'); ctx.fillText(line, W / 2, H * 0.775 + i * 22 * S); }
+  ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 4);
+  fitText(T.tap, W * 0.8, 20 * S, '800'); ctx.fillStyle = '#ffe680'; ctx.fillText(T.tap, W / 2, H * 0.925);
+  ctx.globalAlpha = 1;
+  if (best > 0) { ctx.textAlign = 'right'; ctx.font = `600 ${14 * S}px ${FONT}`; ctx.fillStyle = '#fff3d6'; ctx.fillText(`${T.best} ${best}`, W - 14 * S, 20 * S); }
+}
+function drawOver(now) {
+  ctx.fillStyle = 'rgba(25,12,4,0.66)'; ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  fitText(T.over, W * 0.8, 30 * S, '900'); ctx.fillStyle = '#ffe9c4'; ctx.fillText(T.over, W / 2, H * 0.28);
+  fitText(String(score), W * 0.8, 64 * S, '900'); ctx.fillStyle = '#fff'; ctx.fillText(String(score), W / 2, H * 0.39);
+  ctx.font = `600 ${16 * S}px ${FONT}`; ctx.fillStyle = '#f3dcb8'; ctx.fillText(T.score, W / 2, H * 0.45);
+  if (overNewBest) { fitText(T.newBest, W * 0.8, 22 * S, '900'); ctx.fillStyle = '#ffe680'; ctx.fillText(T.newBest, W / 2, H * 0.51); }
+  else { ctx.font = `700 ${17 * S}px ${FONT}`; ctx.fillStyle = '#f3dcb8'; ctx.fillText(`${T.best} ${best}`, W / 2, H * 0.51); }
+  ctx.font = `600 ${16 * S}px ${FONT}`; ctx.fillStyle = '#fff';
+  ctx.fillText(`${T.boxes}  ${boxCount}`, W / 2, H * 0.59);
+  ctx.fillText(`${T.packed}  ${packedCount}`, W / 2, H * 0.635);
+  ctx.fillText(`${T.maxc}  ${maxCombo}`, W / 2, H * 0.68);
+  if (now - overAt > 700) {
+    ctx.globalAlpha = 0.6 + 0.4 * Math.sin(now / 250);
+    fitText(T.again, W * 0.8, 20 * S, '800'); ctx.fillStyle = '#ffe680'; ctx.fillText(T.again, W / 2, H * 0.76);
+    ctx.globalAlpha = 1;
+  }
+}
+
+resize();
+requestAnimationFrame((t) => { last = t; frame(t); });
+</script>
+</body>
+</html>
