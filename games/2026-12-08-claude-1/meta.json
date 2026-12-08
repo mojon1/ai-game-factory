@@ -1,0 +1,593 @@
+{
+  "id": "2026-12-08-claude-1",
+  "status": "published",
+  "title": "ちらっ！かくれんぼ",
+  "genre": "記憶",
+  "concept": "かくれんぼの鬼になって、数を数えるあいだ指のすきまからこっそりのぞく。子どもがふりむいたら手をとじないとバレて、隠れ場所を変えられる。すきまごしに見えた走る向きと「ガサッ」の音だけを頼りに、誰がどこに隠れたかを覚えて当てるのが核。",
+  "howToPlay": "数えている間、長押しで指を開いてのぞき、子どもに「？」が出たら手をはなす。もういいよの後、隠れていそうな場所をタップして全員みつける（ミス3回でおしまい）。",
+  "libraryDecision": "使わない。のぞく指のすきまと奥行きのある公園は Canvas 2D の遠近の描き分けで十分に表現でき、面白さの核は「何が見えて何が見えないか」なので、3D や物理より見える範囲を細かく調整できる素の描画を選んだ。",
+  "soundDecision": "Web Audio で効果音だけを自作した。数を数える音が1つずつ高くなり、子どもがふりむく前の「ん？」という声、隠れたときの「ガサッ」を左右に振って鳴らすので、手をとじている間も耳で気配を追える。曲は入れず、音を手がかりとして聞きやすくした。",
+  "improvements": [
+    {
+      "found": "子どもが何度もふりむくので、のぞける時間がほとんどない／指がまっすぐな棒で鉄格子のように見え、手で目をおおっている感じがしない／見つけた場所にも×が付き、ミス3回がゲーム全体で共有なので1ラウンド目ですぐ終わる",
+      "changed": "ふりむきを1人ずつ順番に起こす予定表にし、1ラウンド目は2回にした。指を手のひらから扇形に広がる形に描き直し、つめとしわを付けた。×は空ぶりの場所だけにし、ミスはラウンドごとに3回にした",
+      "foundEn": "Kids looked back so often there was barely time to peek / the fingers were straight bars that looked like a jail, not hands over your eyes / found spots also got an ×, and the 3 misses were shared across the whole game, so it ended in round 1",
+      "changedEn": "Glances are now scheduled one kid at a time, only twice in round 1. Fingers are redrawn fanning out from the palms with nails and creases. Only empty spots get an ×, and you get 3 misses per round"
+    },
+    {
+      "found": "全員がカウントの最後にまとめて隠れるので、隠れる瞬間をほとんど見られない／手をとじている間は何も分からず、3人とも外して0人で終わった／ふりむいて場所を変えた子の行き先が完全に分からない",
+      "changed": "隠れる時刻をカウント全体に散らし、入るときに場所がゆれて葉やほこりが舞うようにした。隠れた瞬間、手の上にもその左右の位置に「ガサッ」と出るようにし（音も左右に振る）、目をとじていても方向の手がかりが残るようにした",
+      "foundEn": "Everyone hid together at the very end of the count, so I almost never saw anyone duck in / with my hands closed I knew nothing and missed all three, scoring zero / a kid who moved after catching me was impossible to track",
+      "changedEn": "Hiding times are spread across the count, and a spot shakes with flying leaves or dust as a kid enters. A \"Rustle!\" appears over your hands at that spot's left–right position (the sound is panned too), so even with eyes closed you keep a clue about the direction"
+    },
+    {
+      "found": "クリア画面の大きな板で、見つけた子たちが手をふっている公園が隠れる／ラウンドの始めのタップがそのまま長押しにならず、最初ののぞきが遅れる／ノーミスでも何も表示されず達成感が薄い",
+      "changed": "クリアの表示を画面上部の小さな板にし、見つけた子たちが並んで手をふる公園が見えるようにした。ラウンド紹介中に押した指はそのまま長押しとして続くようにした。ノーミスのときは「ノーミス！」と表示するようにした",
+      "foundEn": "The big clear panel hid the park where the found kids were waving / a tap at the start of a round did not carry over into a hold, delaying the first peek / a no-miss round got no recognition",
+      "changedEn": "The clear message is now a small panel at the top so you can see all the found kids waving. A press during the round intro continues as a hold. No-miss rounds now show \"No misses!\""
+    }
+  ],
+  "planning": {
+    "genreDraw": {
+      "ja": "記憶",
+      "en": "Memory game",
+      "of": 56
+    },
+    "candidates": [
+      {
+        "idea": "かくれんぼの鬼。数えるあいだ指のすきまからのぞき、ふりむかれたら手をとじる。見えた断片と音から隠れ場所を覚えて当てる（遠近のある公園）",
+        "ideaEn": "Be \"it\" in hide-and-seek: peek through your fingers while counting, close them when a kid looks back, and remember where everyone hid from glimpses and sounds (a park with depth)",
+        "fromDraw": true
+      },
+      {
+        "idea": "ゆらゆらモビール。かざりをつるして天井のモビールを水平に保つ。重さとうでの長さでつり合いを探す（物理演算）",
+        "ideaEn": "A swaying mobile: hang ornaments so the ceiling mobile stays level, finding balance from weights and arm lengths (physics)",
+        "fromDraw": false
+      },
+      {
+        "idea": "しゃぼん玉ふき。長押しの息の長さで大きさが決まり、風に乗せて花まで運ぶ。大きいほど割れやすい",
+        "ideaEn": "Blowing bubbles: hold to blow (length sets size) and ride the wind to a flower; bigger bubbles pop more easily",
+        "fromDraw": false
+      }
+    ],
+    "chosen": 0
+  },
+  "structure": {
+    "goal": "score",
+    "ending": "fail",
+    "input": [
+      "hold",
+      "tap"
+    ]
+  },
+  "i18n": {
+    "en": {
+      "title": "Peek-a-Hide",
+      "concept": "You are \"it\" in hide-and-seek, sneaking peeks through your fingers while you count. If a kid looks back while your fingers are open, they catch you and switch hiding spots. Using only the running directions you glimpsed and the rustles you heard, remember who hid where and find them.",
+      "howToPlay": "While counting, hold to spread your fingers and peek; let go when a kid shows \"?\". After \"Ready!\", tap the spots where they might be hiding to find everyone (3 misses and it's over).",
+      "libraryDecision": "None. The finger gaps and the park's depth are easy to draw with Canvas 2D perspective, and the core is what you can and cannot see, so plain drawing lets me tune the visible area precisely rather than using 3D or physics.",
+      "soundDecision": "Hand-made Web Audio effects only. Each count rises in pitch, a kid makes a little \"hm?\" before looking back, and the rustle of hiding is panned left or right, so you can follow the kids by ear even with your hands closed. No music, so the sounds stay clear as clues."
+    }
+  },
+  "createdAt": "2026-12-08T10:13:52+09:00",
+  "specVersion": 11,
+  "maker": "claude",
+  "credits": [
+    {
+      "role": "main",
+      "name": "Claude Opus 5.5",
+      "vendor": "Anthropic",
+      "model": "claude-opus-5-5",
+      "via": "Claude Code"
+    }
+  ],
+  "generation": {
+    "pipeline": "Claude Code",
+    "trigger": "scheduled",
+    "startedAt": "2026-12-08T10:13:52+09:00",
+    "metricsFrom": "2026-12-08T01:12:25.616Z",
+    "transcript": "a147c6a4-3660-4887-9406-ffa8a63e92b2.jsonl",
+    "validationRuns": 8,
+    "finishedAt": "2026-12-08T10:33:11+09:00"
+  },
+  "autoTest": {
+    "passed": true,
+    "testedAt": "2026-12-08T10:32:44+09:00",
+    "version": 3,
+    "checks": [
+      {
+        "name": "容量が上限以内",
+        "ok": true,
+        "detail": "48.5KB / 200KB",
+        "nameEn": "Size within limit"
+      },
+      {
+        "name": "外部リソース・通信を使っていない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "No external resources or network calls"
+      },
+      {
+        "name": "共有ライブラリ以外のファイルを読み込んでいない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Loads no files except the shared library shelf"
+      },
+      {
+        "name": "alert/confirm/prompt/window.open を使っていない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "No alert/confirm/prompt/window.open"
+      },
+      {
+        "name": "Pointer Events でタッチ操作に対応している",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Touch input via Pointer Events"
+      },
+      {
+        "name": "長押しで文字選択・メニューが出ない指定がある",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Blocks text selection and menus on long press"
+      },
+      {
+        "name": "touch-action を指定している",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Sets touch-action"
+      },
+      {
+        "name": "日本語/英語で表示が切り替わる",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Display switches between Japanese and English"
+      },
+      {
+        "name": "Android: 描画されている",
+        "ok": true,
+        "detail": "canvas色数=249",
+        "nameEn": "Android: renders"
+      },
+      {
+        "name": "Android: タッチで開始・操作でき、画面が変化する",
+        "ok": true,
+        "detail": "canvas色数=107",
+        "nameEn": "Android: starts and responds to touch"
+      },
+      {
+        "name": "Android: 画面からはみ出さない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Android: no overflow"
+      },
+      {
+        "name": "iPhone: 描画されている",
+        "ok": true,
+        "detail": "canvas色数=248",
+        "nameEn": "iPhone: renders"
+      },
+      {
+        "name": "iPhone: タッチで開始・操作でき、画面が変化する",
+        "ok": true,
+        "detail": "canvas色数=82",
+        "nameEn": "iPhone: starts and responds to touch"
+      },
+      {
+        "name": "iPhone: 画面からはみ出さない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "iPhone: no overflow"
+      },
+      {
+        "name": "プレイ開始の合図（start）を送っている",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Sends the play \"start\" signal"
+      },
+      {
+        "name": "JavaScript エラーが出ない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "No JavaScript errors"
+      }
+    ],
+    "errors": []
+  },
+  "code": {
+    "bytes": 49653,
+    "lines": 1036
+  },
+  "sound": {
+    "uses": true,
+    "idleHeard": 0.5,
+    "idleStarts": 15
+  },
+  "libraries": [],
+  "aiReview": {
+    "reviewer": {
+      "name": "Claude Opus 5.5",
+      "vendor": "Anthropic",
+      "model": "claude-opus-5-5"
+    },
+    "stars": 3,
+    "works": "ok",
+    "worst": "手をとじている間は「ガサッ」の左右しか分からず、のぞいた瞬間に誰かがふりむくと続けてバレることもあり、見えない時間が長いと当てずっぽうになりやすい",
+    "comment": "1回目と2回目は全員を見失い0人で終わったが、直したあとの回では「赤い子が段ボールを通りすぎて奥へ」「土管のあたりでガサッ」「まん中でガサッ」という断片をつないで、木・すべり台・土管の3人をノーミスで当てられた。のぞいている時に子どもに？が出て慌てて手をはなす緊張と、隠れ場所を推理で当てたときの気持ちよさは本物。画像を1手ずつ見る自己プレイでは、のぞいている最中に反応できず「ずるーい」を何度も受けた。ラウンド3以降（隠れ場所12か所・とちゅうで気が変わる子）は画面を確かめただけで通しでは遊べていない",
+    "similar": [
+      {
+        "title": "だるまさんがころんだ（Red Light, Green Light）",
+        "similarity": "中",
+        "note": "鬼がふりむいた瞬間に動きを止める遊び。こちらは立場が逆で、鬼の自分が子どものふりむきに合わせて「のぞき」を止める",
+        "note_en": "Freeze when 'it' turns around. Here the roles flip: you, as 'it', must stop peeking when a kid turns around"
+      },
+      {
+        "title": "Moonbeeps: Hide & Seek",
+        "url": "https://toucharcade.com/games/moonbeeps-hide-seek",
+        "similarity": "低",
+        "note": "目をつぶって数え、隠れた相手を探すかくれんぼアプリ。こちらは数える間ののぞき見と、見えた断片から場所を覚える推理が中心",
+        "note_en": "A hide-and-seek app where you close your eyes, count and then search. This game centres on peeking during the count and deducing spots from fragments"
+      }
+    ],
+    "research": "WebSearch で「hide and seek peek through fingers memory mobile game」を検索。指のすきまからのぞいて隠れ場所を覚える作品は見つからず、近いかくれんぼアプリを1件と、ふりむきの駆け引きのルーツとしてだるまさんがころんだを挙げた",
+    "i18n": {
+      "en": {
+        "worst": "With your hands closed you only get the left-right of each rustle, and peeking at a bad moment can get you caught again and again, so long blind stretches can turn the search into guessing",
+        "comment": "My first two runs lost everyone and scored zero, but after the fixes I pieced together fragments ('red ran past the box toward the back', 'a rustle near the pipe', 'a rustle in the middle') and found all three, at the tree, the slide and the pipe, with no misses. The panic of letting go when a '?' pops up mid-peek and the satisfaction of deducing a hiding spot are real. Playing one screenshot at a time, I couldn't react mid-peek and got 'No peeking!' several times. From round 3 (12 spots, kids who change their minds) I only checked the screen and didn't play it through",
+        "research": "Searched the web for 'hide and seek peek through fingers memory mobile game'. Found no game about peeking through fingers to remember hiding spots; listed one similar hide-and-seek app, plus Red Light, Green Light as the root of the look-back tension"
+      }
+    },
+    "method": "スマホ縦画面で 18 手プレイ（時間を止めて1手ずつ操作）",
+    "methodEn": "Played 18 moves on a portrait phone screen (time frozen between moves)",
+    "playLog": [
+      {
+        "step": 1,
+        "action": "tap(0.50,0.50) 120ms",
+        "note": "タイトルをタップ",
+        "noteEn": "Tap the title",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 2,
+        "action": "wait 2000ms",
+        "note": "ラウンド1。3にんが かくれる",
+        "noteEn": "Round 1: three kids will hide",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 3,
+        "action": "tap(0.50,0.60) 900ms",
+        "note": "長押しで指を開いてのぞく",
+        "noteEn": "Hold to spread fingers and peek",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 4,
+        "action": "tap(0.50,0.60) 800ms",
+        "note": "のぞく",
+        "noteEn": "Peek",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 5,
+        "action": "tap(0.50,0.60) 700ms",
+        "note": "赤い子に？が出た。土管のあたりでガサッ",
+        "noteEn": "Red shows '?'. A rustle near the pipe",
+        "image": "ai-play/step-05.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 6,
+        "action": "wait 1400ms",
+        "note": "手をはなしてやりすごす",
+        "noteEn": "Let go and wait it out",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 7,
+        "action": "tap(0.50,0.60) 700ms",
+        "note": "青い子に？。赤は奥へ",
+        "noteEn": "Blue shows '?'. Red goes to the back",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 8,
+        "action": "wait 1400ms",
+        "note": "はなす。まん中でガサッと聞こえた",
+        "noteEn": "Let go. Heard a rustle in the middle",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 9,
+        "action": "tap(0.50,0.60) 700ms",
+        "note": "青は左奥の木のほうへ",
+        "noteEn": "Blue heads to the tree at the back left",
+        "image": "ai-play/step-09.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 10,
+        "action": "tap(0.50,0.60) 600ms",
+        "note": "青が木のそばに。これで3人ぶんの手がかり",
+        "noteEn": "Blue is by the tree. Clues for all three",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 11,
+        "action": "wait 3800ms",
+        "note": "もういいかい？もういいよー！",
+        "noteEn": "Ready or not? Ready!",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 12,
+        "action": "wait 900ms",
+        "note": "さがす番",
+        "noteEn": "Time to search",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 13,
+        "action": "tap(0.26,0.40) 120ms",
+        "note": "青は木のうしろ。みーつけた！",
+        "noteEn": "Blue behind the tree. Found you!",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 14,
+        "action": "tap(0.50,0.39) 120ms",
+        "note": "まん中のガサッ＝すべり台の赤",
+        "noteEn": "Middle rustle = red at the slide",
+        "image": "ai-play/step-14.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 15,
+        "action": "tap(0.63,0.60) 120ms",
+        "note": "土管のガサッ＝紫。ぜんいん みつけた",
+        "noteEn": "Pipe rustle = purple. Found everyone",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 16,
+        "action": "tap(0.50,0.80) 120ms",
+        "note": "次のラウンドへ。4にんに増える",
+        "noteEn": "On to the next round: four kids now",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 17,
+        "action": "tap(0.50,0.80) 120ms",
+        "note": "タップで次へ",
+        "noteEn": "Tap to continue",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 18,
+        "action": "tap(0.50,0.60) 2600ms",
+        "note": "ラウンド2。4人が四方へ散っていく",
+        "noteEn": "Round 2: four kids scatter in all directions",
+        "image": "ai-play/step-18.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      }
+    ],
+    "reviewedAt": "2026-12-08T10:33:11+09:00"
+  },
+  "publishedAt": "2026-12-08T10:33:11+09:00",
+  "metrics": {
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "thinkingTokens": 25047,
+    "outputTokens": 55094,
+    "contextTokens": 17547684,
+    "turns": 85,
+    "toolCalls": 95,
+    "webSearches": 0,
+    "minutes": 20.8,
+    "from": "2026-12-08T01:12:25.616Z",
+    "to": "2026-12-08T01:33:11.605Z",
+    "method": "Claude Code のセッション記録から集計（企画開始〜自己採点完了）",
+    "methodEn": "Summed from the Claude Code session log (from planning to finishing the self-review)",
+    "recordedAt": "2026-12-08T10:33:11+09:00",
+    "validationRuns": 8,
+    "codeKB": 48.5
+  }
+}
