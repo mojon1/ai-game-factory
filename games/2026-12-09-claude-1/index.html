@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>ぐるり！けんか凧</title>
+<style>
+html, body, canvas, * { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+html, body { overscroll-behavior: none; margin: 0; padding: 0; overflow: hidden; background: #8fc3e6; width: 100vw; height: 100dvh; }
+canvas { display: block; width: 100vw; height: 100dvh; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+'use strict';
+for (const t of ['contextmenu', 'selectstart', 'gesturestart']) addEventListener(t, (e) => e.preventDefault(), { passive: false });
+const LANG = new URLSearchParams(location.search).get('lang') || (/^ja/i.test(navigator.language) ? 'ja' : 'en');
+const JA = LANG === 'ja';
+const signal = (type, data = {}) => { try { parent.postMessage({ agf: type, ...data }, '*'); } catch (e) {} };
+
+const T = JA ? {
+  title1: 'ぐるり！', title2: 'けんか凧',
+  how1: 'はなすと凧はぐるぐる回る',
+  how2: 'おすと、向いた方へ糸を引いて飛ぶ',
+  how3: '相手の糸に自分の糸をかけて、引いて切れ！',
+  start: 'タップでスタート',
+  hint: 'はなして回し、ねらった向きでおす',
+  hint2: '糸が交わったら、相手が回るすきにおせ！',
+  best: 'ベスト', newBest: 'ベスト更新！', again: 'タップでもう一度', score: '点',
+  wave: (n) => '第' + n + '戦', clear: 'かち！', over: '凧がなくなった', cut: '切った！',
+  chain: (n) => n + '枚切り！', fell: 'おちた！', lost: '切られた…', crash: 'ついらく…',
+  waves: (n) => '第' + n + '戦まで', danger: 'ひくい！', big: '大凧（糸が太い）', swift: 'はやぶさ凧（速い）',
+} : {
+  title1: 'Spin & Snap!', title2: 'Kite Fight',
+  how1: 'Let go and your kite spins',
+  how2: 'Hold and it pulls ahead the way it points',
+  how3: 'Cross their string with yours and pull to cut!',
+  start: 'Tap to start',
+  hint: 'Let go to spin, hold when it points right',
+  hint2: 'Strings crossed? Hold while they spin!',
+  best: 'Best', newBest: 'New best!', again: 'Tap to play again', score: '',
+  wave: (n) => 'Round ' + n, clear: 'WIN!', over: 'Out of kites', cut: 'CUT!',
+  chain: (n) => n + ' in one pull!', fell: 'Fell!', lost: 'Cut…', crash: 'Crashed…',
+  waves: (n) => 'Reached round ' + n, danger: 'Too low!', big: 'Big kite: thick string', swift: 'Falcon kite: fast',
+};
+const FONT = 'system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif';
+
+const cv = document.getElementById('c');
+const cx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1, S = 1, WW = 360, WH = 640;
+let GY = 540, TOP = 70;
+
+// ---------- 定数 ----------
+const DASH = 235;          // 引いているときの速さ（u/s）
+const SPIN = 2.7;          // はなしているときの回転（rad/s）
+const SINK = 30;           // はなしているときに沈む速さ
+const RATE = 1.9;          // 糸を切る進み（引いている側が勝つ）
+const DEG = Math.PI / 180;
+
+// ---------- 保存 ----------
+let save = { best: 0, bestWave: 0 };
+addEventListener('message', (e) => {
+  if (e.data && e.data.agf === 'loaded' && e.data.data) {
+    const d = e.data.data;
+    if (typeof d.best === 'number') save.best = Math.max(save.best, d.best);
+    if (typeof d.bestWave === 'number') save.bestWave = Math.max(save.bestWave, d.bestWave);
+  }
+});
+try { parent.postMessage({ agf: 'load' }, '*'); } catch (e) {}
+function writeSave() { try { parent.postMessage({ agf: 'save', data: save }, '*'); } catch (e) {} }
+
+// ---------- 音 ----------
+let AC = null, master = null, noiseBuf = null, windG = null, windF = null, sawO = null, sawG = null, sawF = null;
+function initAudio() {
+  try {
+    if (AC) { if (AC.state !== 'running') AC.resume(); return; }
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    master = AC.createGain(); master.gain.value = 0.55; master.connect(AC.destination);
+    noiseBuf = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    let b = 0;
+    for (let i = 0; i < d.length; i++) { b = b * 0.6 + (Math.random() * 2 - 1) * 0.4; d[i] = b * 1.6; }
+    const n = AC.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+    windF = AC.createBiquadFilter(); windF.type = 'bandpass'; windF.frequency.value = 380; windF.Q.value = 0.7;
+    windG = AC.createGain(); windG.gain.value = 0;
+    n.connect(windF); windF.connect(windG); windG.connect(master); n.start();
+    sawO = AC.createOscillator(); sawO.type = 'sawtooth'; sawO.frequency.value = 110;
+    const lfo = AC.createOscillator(); lfo.type = 'square'; lfo.frequency.value = 23;
+    const lg = AC.createGain(); lg.gain.value = 35; lfo.connect(lg); lg.connect(sawO.frequency); lfo.start();
+    sawF = AC.createBiquadFilter(); sawF.type = 'bandpass'; sawF.frequency.value = 1600; sawF.Q.value = 1.5;
+    sawG = AC.createGain(); sawG.gain.value = 0;
+    sawO.connect(sawF); sawF.connect(sawG); sawG.connect(master); sawO.start();
+    if (AC.state !== 'running') AC.resume();
+  } catch (e) { AC = null; }
+}
+function tone(f, dur, type = 'triangle', vol = 0.18, f2 = 0, delay = 0) {
+  if (!AC) return;
+  try {
+    const t0 = AC.currentTime + delay;
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t0);
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + dur + 0.05);
+  } catch (e) {}
+}
+function noise(dur, freq, vol = 0.2, q = 1, f2 = 0, delay = 0) {
+  if (!AC) return;
+  try {
+    const t0 = AC.currentTime + delay;
+    const s = AC.createBufferSource(); s.buffer = noiseBuf;
+    const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(freq, t0);
+    if (f2) f.frequency.exponentialRampToValueAtTime(f2, t0 + dur);
+    const g = AC.createGain(); g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    s.connect(f); f.connect(g); g.connect(master); s.start(t0, Math.random()); s.stop(t0 + dur + 0.05);
+  } catch (e) {}
+}
+const PENTA = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568];
+function sndPull() { noise(0.18, 700, 0.12, 1.2, 1800); }
+function sndCut(chain) {
+  noise(0.06, 4000, 0.35, 0.8); tone(1900, 0.08, 'square', 0.06, 900);
+  const base = Math.min(4, chain - 1) + 1;
+  tone(PENTA[base], 0.22, 'triangle', 0.16, 0, 0.06);
+  tone(PENTA[base + 2], 0.26, 'triangle', 0.16, 0, 0.14);
+  tone(PENTA[base + 4], 0.42, 'triangle', 0.15, 0, 0.22);
+}
+function sndLost() { noise(0.07, 3000, 0.3, 0.8); tone(392, 0.25, 'triangle', 0.15, 0, 0.05); tone(294, 0.45, 'triangle', 0.15, 0, 0.22); }
+function sndCrash() { noise(0.35, 220, 0.4, 0.7, 80); tone(110, 0.3, 'sine', 0.2, 60); }
+function sndWave() { tone(659, 0.15, 'triangle', 0.12); tone(784, 0.15, 'triangle', 0.12, 0, 0.12); tone(1047, 0.35, 'triangle', 0.13, 0, 0.24); }
+function sndStart() { tone(523, 0.12, 'triangle', 0.12); tone(784, 0.25, 'triangle', 0.12, 0, 0.1); }
+
+// ---------- 画面 ----------
+let world = null; // ゲーム中の物
+function resize() {
+  const nw = Math.max(1, innerWidth || 360), nh = Math.max(1, innerHeight || 640);
+  DPR = Math.min(2, devicePixelRatio || 1);
+  cv.width = Math.max(1, Math.round(nw * DPR)); cv.height = Math.max(1, Math.round(nh * DPR));
+  const ns = Math.min(nw / 360, nh / 640) || 1;
+  const nWW = nw / ns, nWH = nh / ns;
+  if (world) {
+    const fx = nWW / WW, fy = nWH / WH;
+    for (const k of allKites()) { k.x *= fx; k.y *= fy; for (const p of k.tail) { p.x *= fx; p.y *= fy; } }
+  }
+  W = nw; H = nh; S = ns; WW = nWW; WH = nWH;
+  GY = WH * 0.83; TOP = 84;
+  makeTown();
+}
+addEventListener('resize', resize);
+
+// 町並み（屋根のシルエット）
+let town = [], hills = [];
+function makeTown() {
+  town = []; hills = [];
+  let x = -10, seed = 7;
+  const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+  while (x < WW + 20) {
+    const w = 34 + rnd() * 40, h = 10 + rnd() * 22;
+    town.push({ x, w, h, kind: rnd() < 0.3 ? 1 : 0 });
+    x += w - 2;
+  }
+  for (let i = 0; i <= 8; i++) hills.push(18 + rnd() * 26);
+}
+function anchors() {
+  return {
+    P: { x: WW * 0.5, y: GY + 26 },
+    E: [{ x: WW * 0.09, y: GY + 18 }, { x: WW * 0.91, y: GY + 18 }, { x: WW * 0.27, y: GY + 30 }, { x: WW * 0.73, y: GY + 30 }],
+  };
+}
+
+// ---------- 凧 ----------
+const ECOLS = [
+  ['#2f6fb5', '#f2f0e6', '#1c3f6e'],
+  ['#3c8f55', '#f6e7b0', '#21502f'],
+  ['#7a4aa8', '#f1dff5', '#40245d'],
+  ['#d8902a', '#2b2b2b', '#6b4210'],
+];
+function newKite(anchor, isP, slot) {
+  const c = isP ? ['#d8322c', '#fff6e8', '#7d1512'] : ECOLS[slot % ECOLS.length];
+  const k = {
+    isP, slot, anchor, x: anchor.x, y: GY - 10, vx: 0, vy: -DASH, a: (isP ? 0 : (anchor.x < WW / 2 ? 18 : -18) * DEG),
+    state: 'fly', launch: 1.1, spd: 0, col: c, tail: [], meter: 0, cross: null, t: 0, fade: 1, spin: 0, cutAt: null,
+    pullT: 0, crossing: false,
+    ai: { pull: false, err: 0, think: 0, desired: 0, pt: 0, cool: 0, wasPull: false },
+  };
+  for (let i = 0; i < 9; i++) k.tail.push({ x: k.x, y: k.y + 14 + i * 6 });
+  return k;
+}
+function allKites() {
+  if (!world) return [];
+  const a = world.enemies.slice();
+  if (world.P) a.push(world.P);
+  for (const f of world.falling) a.push(f);
+  return a;
+}
+
+// ---------- 状態 ----------
+let state = 'title', stateT = 0, overT = 0;
+let holding = false; const pointers = new Set();
+let lastT = 0, time = 0;
+let particles = [], popups = [], clouds = [];
+let hintT = 0, hint2Shown = false, hint2T = 0;
+let banner = null;
+let newBest = false;
+let shake = 0, slow = 0;
+
+for (let i = 0; i < 6; i++) clouds.push({ x: Math.random(), y: 0.12 + Math.random() * 0.5, s: 0.6 + Math.random() * 0.8 });
+
+function startGame() {
+  const A = anchors();
+  world = {
+    P: newKite(A.P, true, 0), enemies: [], falling: [], lowerStrings: [],
+    score: 0, wave: 0, lives: 3, waveT: 0, respawnT: 0, pullId: 0, chainPull: -1, chain: 0, endT: 0,
+  };
+  newBest = false;
+  hintT = 4.5; hint2Shown = false; hint2T = 0;
+  particles = []; popups = [];
+  state = 'play'; stateT = 0;
+  nextWave();
+  signal('start');
+  sndStart();
+}
+function waveCount(w) { return w <= 1 ? 1 : w <= 4 ? 2 : 3; }
+function nextWave() {
+  const A = anchors();
+  world.wave++;
+  const n = waveCount(world.wave);
+  const skill = Math.min(1, (world.wave - 1) / 6);
+  const slots = n === 1 ? [world.wave % 2 === 1 ? 1 : 0] : n === 2 ? [0, 1] : [0, 1, world.wave % 2 ? 2 : 3];
+  world.enemies = [];
+  slots.forEach((s, i) => {
+    const e = newKite(A.E[s], false, s);
+    e.launch = 1.4 + i * 0.35;
+    e.skill = Math.max(0, Math.min(1, skill + (Math.random() * 0.2 - 0.1)));
+    e.spinDir = (world.wave >= 3 && i === 1) ? -1 : 1;
+    // 後半は手ごたえの違う凧が出る
+    const w = world.wave;
+    let kind = null;
+    if (w >= 3 && i === 0 && w % 2 === 1) kind = 'big';
+    else if (w >= 4 && i === n - 1 && w % 2 === 0) kind = 'swift';
+    else if (w >= 7 && Math.random() < 0.4) kind = Math.random() < 0.5 ? 'big' : 'swift';
+    if (kind === 'big') { e.kind = kind; e.sz = 1.45; e.dashMul = 0.78; e.spinMul = 0.8; e.tough = 1.8; e.pts = 2; e.col = ['#e8a01c', '#2a3a7a', '#5a3a08']; }
+    if (kind === 'swift') { e.kind = kind; e.sz = 0.85; e.dashMul = 1.3; e.spinMul = 1.45; e.tough = 0.8; e.pts = 1.5; e.col = ['#1d1d22', '#e9e9ef', '#3a3a46']; }
+    world.enemies.push(e);
+  });
+  banner = { text: T.wave(world.wave), t: 1.6 };
+  for (const e of world.enemies) if (e.kind) popups.push({ x: e.anchor.x, y: GY - 40, text: T[e.kind], t: 2.4, c: '#fff4c2' });
+  sndWave();
+}
+
+// ---------- 入力 ----------
+cv.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  initAudio();
+  pointers.add(e.pointerId);
+  try { cv.setPointerCapture(e.pointerId); } catch (er) {}
+  if (state === 'title') { startGame(); holding = false; return; }
+  if (state === 'over') { if (overT > 0.7) startGame(); return; }
+  if (state === 'play') {
+    if (!holding) { holding = true; world.pullId++; if (world.P && world.P.state === 'fly') sndPull(); }
+  }
+}, { passive: false });
+function up(e) {
+  pointers.delete(e.pointerId);
+  if (pointers.size === 0) holding = false;
+}
+cv.addEventListener('pointerup', up);
+cv.addEventListener('pointercancel', up);
+cv.addEventListener('lostpointercapture', up);
+
+// ---------- 数学 ----------
+function segInt(a, b, c, d) {
+  const r1x = b.x - a.x, r1y = b.y - a.y, r2x = d.x - c.x, r2y = d.y - c.y;
+  const den = r1x * r2y - r1y * r2x;
+  if (Math.abs(den) < 1e-6) return null;
+  const t = ((c.x - a.x) * r2y - (c.y - a.y) * r2x) / den;
+  const u = ((c.x - a.x) * r1y - (c.y - a.y) * r1x) / den;
+  if (t > 0.02 && t < 0.98 && u > 0.02 && u < 0.98) return { x: a.x + r1x * t, y: a.y + r1y * t, t, u };
+  return null;
+}
+function angDiff(a, b) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; }
+function wind() { return Math.sin(time * 0.13) * 16 + Math.sin(time * 0.37 + 1) * 7; }
+
+// ---------- 更新 ----------
+function moveKite(k, dt, pulling) {
+  k.t += dt;
+  const px = k.x, py = k.y;
+  if (k.launch > 0) {
+    k.launch -= dt;
+    pulling = true;
+    k.a += angDiff(k.a, (k.isP ? 0 : (k.anchor.x < WW / 2 ? 14 : -14) * DEG)) * Math.min(1, dt * 6);
+  }
+  const wd = wind();
+  if (pulling) {
+    const D = DASH * (k.dashMul || 1);
+    const tx = Math.sin(k.a) * D, ty = -Math.cos(k.a) * D;
+    const r = Math.min(1, dt * 9);
+    k.vx += (tx - k.vx) * r; k.vy += (ty - k.vy) * r;
+    k.a += Math.sin(k.t * 9) * 0.15 * dt;
+    k.pullT += dt;
+  } else {
+    k.a += SPIN * (k.spinMul || 1) * dt * (k.spinDir || 1);
+    const r = Math.min(1, dt * 2.6);
+    k.vx += (wd - k.vx) * r; k.vy += (SINK - k.vy) * r;
+    k.pullT = 0;
+  }
+  k.a = ((k.a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+  k.x += k.vx * dt; k.y += k.vy * dt;
+  // 風の窓のふち: ぶつかると風にあおられて、はね返る
+  const m = 18;
+  let hit = false;
+  if (k.x < m) { k.x = m; if (k.vx < 0) { k.vx = -k.vx * 0.7; if (pulling && Math.sin(k.a) < 0) { k.a = -k.a; hit = true; } } }
+  if (k.x > WW - m) { k.x = WW - m; if (k.vx > 0) { k.vx = -k.vx * 0.7; if (pulling && Math.sin(k.a) > 0) { k.a = -k.a; hit = true; } } }
+  if (k.y < TOP) { k.y = TOP; if (k.vy < 0) { k.vy = -k.vy * 0.7; if (pulling && Math.cos(k.a) > 0) { k.a = Math.PI - k.a; hit = true; } } }
+  if (hit && k.isP && state === 'play') bump(k);
+  k.spd = dt > 0 ? Math.hypot(k.x - px, k.y - py) / dt : 0;
+  updTail(k, dt);
+}
+function bump(k) {
+  tone(240, 0.09, 'sine', 0.12, 160);
+  for (let i = 0; i < 5; i++) particles.push({ x: k.x, y: k.y, vx: (Math.random() - 0.5) * 80, vy: (Math.random() - 0.5) * 80, t: 0.3, c: '#ffffff', r: 1.6 });
+}
+function updTail(k, dt) {
+  const bx = k.x - Math.sin(k.a) * 16, by = k.y + Math.cos(k.a) * 16;
+  const wd = wind();
+  k.tail[0].x = bx; k.tail[0].y = by;
+  for (let i = 1; i < k.tail.length; i++) {
+    const p = k.tail[i], q = k.tail[i - 1];
+    p.x += (wd * 0.6 + Math.sin(time * 6 + i + k.slot) * 9) * dt; p.y += 40 * dt;
+    const dx = p.x - q.x, dy = p.y - q.y, d = Math.hypot(dx, dy) || 1;
+    p.x = q.x + dx / d * 6.5; p.y = q.y + dy / d * 6.5;
+  }
+}
+
+function aiDecide(e, dt) {
+  const ai = e.ai, P = world.P;
+  const skill = e.skill || 0;
+  ai.think -= dt;
+  const pAlive = P && P.state === 'fly';
+  if (ai.think <= 0) {
+    ai.think = (0.5 - skill * 0.35) * (0.7 + Math.random() * 0.6);
+    ai.err = (Math.random() * 2 - 1) * (26 - skill * 18) * DEG;
+    ai.mode = Math.random() < 0.45 + skill * 0.5 ? 'attack' : 'wander';
+    if (ai.mode === 'wander' || !ai.wt) ai.wt = { x: WW * (0.15 + Math.random() * 0.7), y: TOP + 20 + Math.random() * (GY - TOP) * 0.45 };
+  }
+  let desired;
+  if (!e.crossing) ai.crossT = 0;
+  const low = e.y > GY - 120;
+  if (low) desired = 0;
+  else if (e.crossing && pAlive) desired = null;
+  else if (ai.mode === 'attack' && pAlive) {
+    const f = 0.55 + 0.25 * Math.sin(e.t * 0.7 + e.slot);
+    const qx = P.anchor.x + (P.x - P.anchor.x) * f, qy = P.anchor.y + (P.y - P.anchor.y) * f;
+    let nx = -(P.y - P.anchor.y), ny = (P.x - P.anchor.x); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+    const side = Math.sign((e.x - qx) * nx + (e.y - qy) * ny) || 1;
+    const tx = qx - nx * side * 70, ty = qy - ny * side * 70;
+    desired = Math.atan2(tx - e.x, -(ty - e.y));
+  } else {
+    desired = Math.atan2(ai.wt.x - e.x, -(ai.wt.y - e.y));
+  }
+  // 安全か（0.7秒進んでも地面や壁にぶつからない）
+  const DD = DASH * (e.dashMul || 1);
+  const fx = e.x + Math.sin(e.a) * DD * 0.7, fy = e.y - Math.cos(e.a) * DD * 0.7;
+  const safe = fy < GY - 70 && fx > 0 && fx < WW;
+  const tol = (32 - skill * 20) * DEG;
+  if (desired === null) {
+    // 糸が交わっている: 安全なら引いて切りにいく（強い相手ほど逃さない）
+    ai.crossT = (ai.crossT || 0) + dt;
+    ai.pull = safe && ai.crossT > 0.7 - skill * 0.5 && ai.pt < 0.7 + skill * 1.0;
+  } else if (ai.pull) {
+    if (!safe || Math.abs(angDiff(e.a, desired + ai.err)) > 55 * DEG || ai.pt > 1.6) ai.pull = false;
+  } else {
+    if (Math.abs(angDiff(e.a, desired + ai.err)) < tol && (safe || low)) ai.pull = true;
+  }
+  if (ai.cool > 0) { ai.cool -= dt; if (!low) ai.pull = false; }
+  if (ai.wasPull && !ai.pull) ai.cool = 0.95 - skill * 0.6;
+  ai.wasPull = ai.pull;
+  if (ai.pull) ai.pt += dt; else ai.pt = 0;
+  return ai.pull;
+}
+
+function cutKite(k, at, byPlayer) {
+  k.state = 'cut'; k.cutAt = { x: at.x, y: at.y }; k.fade = 1; k.spin = (Math.random() < 0.5 ? -1 : 1) * (5 + Math.random() * 3);
+  k.vx = wind() * 1.5 + (Math.random() * 40 - 20); k.vy = -30;
+  world.lowerStrings.push({ ax: k.anchor.x, ay: k.anchor.y, x: at.x, y: at.y, t: 1.2, col: k.isP ? '#fff' : k.col[2] });
+  for (let i = 0; i < 26; i++) {
+    const a = Math.random() * Math.PI * 2, s = 40 + Math.random() * 160;
+    particles.push({ x: at.x, y: at.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40, t: 0.5 + Math.random() * 0.6, c: Math.random() < 0.5 ? '#fff7c0' : (byPlayer ? '#ffcf4a' : '#9ad0ff'), r: 1.5 + Math.random() * 2 });
+  }
+  shake = byPlayer ? 6 : 9;
+}
+
+function update(dt) {
+  time += dt; stateT += dt;
+  for (const c of clouds) { c.x += (wind() * 0.6 + 6) * dt / WW * c.s; if (c.x > 1.3) c.x = -0.3; if (c.x < -0.3) c.x = 1.3; }
+  if (shake > 0) shake = Math.max(0, shake - dt * 30);
+  for (const p of particles) { p.t -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 260 * dt; p.vx *= 0.98; }
+  particles = particles.filter((p) => p.t > 0);
+  for (const p of popups) { p.t -= dt; p.y -= 22 * dt; }
+  popups = popups.filter((p) => p.t > 0);
+  if (banner) { banner.t -= dt; if (banner.t <= 0) banner = null; }
+  if (state === 'over') overT += dt;
+  if (!world) { audioIdle(); return; }
+  const P = world.P;
+  if (hintT > 0) hintT -= dt;
+  if (hint2T > 0) hint2T -= dt;
+
+  // 落ちていく凧
+  for (const f of world.falling) {
+    f.t += dt; f.a += f.spin * dt; f.vy += 70 * dt; f.vx += (wind() * 1.4 - f.vx) * dt;
+    f.x += f.vx * dt; f.y += f.vy * dt; f.fade -= dt * 0.38;
+    if (f.cutAt) { f.cutAt.x += (f.x - f.cutAt.x) * dt * 0.8 + f.vx * dt * 0.5; f.cutAt.y += 30 * dt; }
+    updTail(f, dt);
+  }
+  world.falling = world.falling.filter((f) => f.fade > 0 && f.y < WH + 80);
+  for (const l of world.lowerStrings) { l.t -= dt; l.y += 90 * dt; l.x += (l.ax - l.x) * dt * 0.8; }
+  world.lowerStrings = world.lowerStrings.filter((l) => l.t > 0);
+
+  if (state !== 'play') { audioIdle(); return; }
+
+  // 自分の凧
+  if (P && P.state === 'fly') {
+    moveKite(P, dt, holding);
+    if (P.y > GY - 6) {
+      P.state = 'crash'; crashKite(P, true);
+    }
+  }
+  // 相手の凧
+  for (const e of world.enemies) {
+    if (e.state !== 'fly') continue;
+    const pull = e.launch > 0 ? true : aiDecide(e, dt);
+    moveKite(e, dt, pull);
+    if (e.y > GY - 6) { e.state = 'crash'; crashKite(e, false); }
+  }
+  // 糸の切りあい
+  let sawing = 0, sawMeter = 0;
+  for (const e of world.enemies) {
+    e.crossing = false;
+    if (e.state !== 'fly' || !P || P.state !== 'fly') { e.meter *= Math.exp(-dt * 2); continue; }
+    const ip = segInt(P.anchor, P, e.anchor, e);
+    if (ip) {
+      e.crossing = true; e.cross = ip;
+      // 引いている（おしている）側だけが相手の糸をこする。両方引けば五分
+      const pp = (holding || P.launch > 0) ? 1 : 0.2;
+      const pe = (e.launch > 0 || e.ai.pull) ? 1 : 0.2;
+      let d = pp - pe;
+      d = Math.max(-1, Math.min(1, d));
+      e.meter += d * RATE * dt / (d > 0 ? (e.tough || 1) : 1);
+      if (P.launch > 0) e.meter = Math.max(-0.6, e.meter);
+      if (e.launch > 0) e.meter = Math.min(0.6, e.meter);
+      sawing = Math.max(sawing, 0.4 + Math.abs(d)); sawMeter = Math.max(sawMeter, Math.abs(e.meter));
+      if (Math.random() < Math.abs(d) * 0.9 + 0.1) {
+        const a = Math.random() * Math.PI * 2;
+        particles.push({ x: ip.x, y: ip.y, vx: Math.cos(a) * 60, vy: Math.sin(a) * 60 - 20, t: 0.25, c: d > 0 ? '#ffe28a' : '#bfe0ff', r: 1.3 });
+      }
+      if (!hint2Shown) { hint2Shown = true; hint2T = 3; }
+      if (e.meter >= 1) {
+        // 切った！
+        if (time - (world.lastCut || -9) < 2.5) world.chain++; else world.chain = 1;
+        world.lastCut = time;
+        const pts = Math.round((100 * world.chain + world.wave * 10) * (e.pts || 1));
+        slow = 0.35;
+        world.score += pts;
+        cutKite(e, ip, true);
+        world.falling.push(e);
+        popups.push({ x: ip.x, y: ip.y - 10, text: (world.chain > 1 ? T.chain(world.chain) : T.cut) + ' +' + pts, t: 1.4, c: '#fff4c2' });
+        sndCut(world.chain);
+      } else if (e.meter <= -1) {
+        cutKite(P, ip, false);
+        world.falling.push(P);
+        popups.push({ x: ip.x, y: ip.y - 10, text: T.lost, t: 1.4, c: '#ffd0d0' });
+        sndLost();
+        loseKite();
+        break;
+      }
+    } else {
+      e.meter *= Math.exp(-dt * 1.2);
+    }
+  }
+  world.enemies = world.enemies.filter((e) => e.state === 'fly');
+  const worst = world.enemies.reduce((m, e) => (e.crossing ? Math.min(m, e.meter) : m), 0);
+  world.tick = (world.tick || 0) - dt;
+  if (worst < -0.35 && world.tick <= 0) { world.tick = 0.32 + (1 + worst) * 0.4; tone(880, 0.06, 'square', 0.05); }
+
+  // 次の凧・次の戦
+  if (world.P === null) {
+    world.respawnT -= dt;
+    if (world.respawnT <= 0) {
+      if (world.lives > 0) { world.P = newKite(anchors().P, true, 0); }
+      else endGame();
+    }
+  }
+  if (world.enemies.length === 0 && state === 'play') {
+    world.waveT += dt;
+    if (world.waveT > 0.6 && !world.clearShown) { world.clearShown = true; banner = { text: T.clear, t: 1.0 }; }
+    if (world.waveT > 1.8) { world.waveT = 0; world.clearShown = false; nextWave(); }
+  }
+  audioPlay(sawing, sawMeter);
+}
+
+function crashKite(k, isP) {
+  k.state = 'cut'; k.cutAt = null; k.fade = 0.8; k.spin = 2; k.vx = 0; k.vy = 20;
+  world.lowerStrings.push({ ax: k.anchor.x, ay: k.anchor.y, x: k.x, y: k.y, t: 0.8, col: isP ? '#fff' : k.col[2] });
+  for (let i = 0; i < 14; i++) {
+    const a = -Math.PI * Math.random();
+    particles.push({ x: k.x, y: k.y, vx: Math.cos(a) * 90, vy: Math.sin(a) * 90, t: 0.6, c: k.col[0], r: 2 });
+  }
+  world.falling.push(k);
+  sndCrash();
+  shake = 7;
+  if (isP) { popups.push({ x: k.x, y: k.y - 24, text: T.crash, t: 1.4, c: '#ffd0d0' }); loseKite(); }
+  else {
+    const pts = 50; world.score += pts;
+    world.enemies = world.enemies.filter((e) => e !== k);
+    popups.push({ x: k.x, y: k.y - 24, text: T.fell + ' +' + pts, t: 1.4, c: '#fff4c2' });
+  }
+}
+function loseKite() {
+  world.P = null; world.lives--; world.respawnT = 1.3;
+}
+function endGame() {
+  state = 'over'; overT = 0;
+  newBest = world.score > save.best;
+  if (newBest) save.best = world.score;
+  save.bestWave = Math.max(save.bestWave || 0, world.wave);
+  writeSave();
+  signal('end', { score: world.score });
+}
+
+function audioPlay(sawing, meter) {
+  if (!AC) return;
+  try {
+    const t = AC.currentTime;
+    const sp = world.P && world.P.state === 'fly' ? world.P.spd / DASH : 0;
+    windG.gain.setTargetAtTime(0.035 + sp * 0.09, t, 0.08);
+    windF.frequency.setTargetAtTime(320 + sp * 700, t, 0.1);
+    sawG.gain.setTargetAtTime(sawing ? Math.min(0.07, 0.025 + sawing * 0.03) : 0, t, 0.04);
+    sawO.frequency.setTargetAtTime(90 + meter * 260, t, 0.05);
+  } catch (e) {}
+}
+function audioIdle() {
+  if (!AC) return;
+  try { const t = AC.currentTime; windG.gain.setTargetAtTime(0.03, t, 0.3); windF.frequency.setTargetAtTime(300, t, 0.3); sawG.gain.setTargetAtTime(0, t, 0.05); } catch (e) {}
+}
+
+// ---------- 描画 ----------
+function fitText(txt, x, y, size, maxW, weight = 700, align = 'center') {
+  let s = size;
+  cx.font = `${weight} ${s}px ${FONT}`;
+  while (s > 12 && cx.measureText(txt).width > maxW) { s -= 1; cx.font = `${weight} ${s}px ${FONT}`; }
+  cx.textAlign = align; cx.fillText(txt, x, y);
+}
+function drawSky() {
+  const g = cx.createLinearGradient(0, 0, 0, GY);
+  g.addColorStop(0, '#4f93cf'); g.addColorStop(0.55, '#8cc2e8'); g.addColorStop(1, '#f6dcb8');
+  cx.fillStyle = g; cx.fillRect(0, 0, WW, WH);
+  // 太陽
+  cx.fillStyle = 'rgba(255,250,225,0.85)';
+  cx.beginPath(); cx.arc(WW * 0.8, GY - 150, 26, 0, Math.PI * 2); cx.fill();
+  cx.fillStyle = 'rgba(255,245,210,0.25)';
+  cx.beginPath(); cx.arc(WW * 0.8, GY - 150, 44, 0, Math.PI * 2); cx.fill();
+  // 雲
+  for (const c of clouds) {
+    const x = c.x * WW, y = TOP + c.y * (GY - TOP) * 0.8, s = c.s;
+    cx.fillStyle = 'rgba(255,255,255,0.75)';
+    cx.beginPath();
+    cx.ellipse(x, y, 30 * s, 10 * s, 0, 0, Math.PI * 2);
+    cx.ellipse(x + 18 * s, y - 6 * s, 20 * s, 10 * s, 0, 0, Math.PI * 2);
+    cx.ellipse(x - 16 * s, y - 3 * s, 16 * s, 8 * s, 0, 0, Math.PI * 2);
+    cx.fill();
+  }
+  // 遠い山
+  cx.fillStyle = '#9fb7cf';
+  cx.beginPath(); cx.moveTo(0, GY);
+  for (let i = 0; i < hills.length; i++) cx.lineTo(WW * i / (hills.length - 1), GY - hills[i] - 6);
+  cx.lineTo(WW, GY); cx.closePath(); cx.fill();
+}
+function drawTown() {
+  // 屋根
+  for (const b of town) {
+    const y = GY - b.h + 18;
+    cx.fillStyle = '#3d4656';
+    cx.beginPath(); cx.moveTo(b.x - 4, y + 8); cx.lineTo(b.x + b.w * 0.2, y - 6); cx.lineTo(b.x + b.w * 0.8, y - 6); cx.lineTo(b.x + b.w + 4, y + 8); cx.closePath(); cx.fill();
+    cx.fillStyle = '#c9b48d'; cx.fillRect(b.x, y + 8, b.w, WH - y);
+    cx.fillStyle = '#5a4634'; cx.fillRect(b.x + b.w * 0.18, y + 16, b.w * 0.2, 10);
+    if (b.kind) { cx.fillStyle = '#5a4634'; cx.fillRect(b.x + b.w * 0.6, y + 16, b.w * 0.2, 10); }
+  }
+  cx.fillStyle = '#52606f'; cx.fillRect(0, GY + 34, WW, WH);
+  // 地面ぎわの危険ライン（凧が低いとき）
+  if (world && world.P && world.P.state === 'fly' && world.P.y > GY - 110) {
+    const a = Math.min(1, (world.P.y - (GY - 110)) / 80);
+    cx.fillStyle = `rgba(230,60,40,${0.25 * a * (0.6 + 0.4 * Math.sin(time * 14))})`;
+    cx.fillRect(0, GY - 20, WW, 26);
+  }
+}
+function drawFlyer(an, col, pulling) {
+  const x = an.x, y = an.y;
+  cx.save(); cx.translate(x, y);
+  cx.fillStyle = '#2b2a33';
+  cx.beginPath(); cx.arc(0, -16, 5, 0, Math.PI * 2); cx.fill();
+  cx.fillStyle = col;
+  cx.beginPath(); cx.moveTo(-6, -11); cx.lineTo(6, -11); cx.lineTo(7, 4); cx.lineTo(-7, 4); cx.closePath(); cx.fill();
+  cx.strokeStyle = '#2b2a33'; cx.lineWidth = 2.4; cx.lineCap = 'round';
+  cx.beginPath(); cx.moveTo(-4, -8); cx.lineTo(0, pulling ? -4 : -14); cx.moveTo(4, -8); cx.lineTo(1, pulling ? -6 : -16); cx.stroke();
+  cx.restore();
+}
+function drawKiteShape(k, alpha) {
+  cx.save();
+  cx.globalAlpha = alpha;
+  cx.translate(k.x, k.y); cx.rotate(k.a);
+  const z = k.sz || 1, h = 21 * z, w = 17 * z;
+  // 本体
+  cx.fillStyle = k.col[0];
+  cx.beginPath(); cx.moveTo(0, -h); cx.lineTo(w, -h * 0.12); cx.lineTo(0, h * 0.85); cx.closePath(); cx.fill();
+  cx.fillStyle = k.col[1];
+  cx.beginPath(); cx.moveTo(0, -h); cx.lineTo(-w, -h * 0.12); cx.lineTo(0, h * 0.85); cx.closePath(); cx.fill();
+  // もよう
+  cx.fillStyle = k.col[2];
+  cx.beginPath(); cx.arc(0, -h * 0.1, 5.5, 0, Math.PI * 2); cx.fill();
+  cx.fillStyle = k.col[1];
+  cx.beginPath(); cx.arc(0, -h * 0.1, 2.4, 0, Math.PI * 2); cx.fill();
+  // 骨
+  cx.strokeStyle = 'rgba(60,40,20,0.8)'; cx.lineWidth = 1.2;
+  cx.beginPath(); cx.moveTo(0, -h); cx.lineTo(0, h * 0.85);
+  cx.moveTo(-w, -h * 0.12); cx.quadraticCurveTo(0, -h * 0.55, w, -h * 0.12); cx.stroke();
+  cx.restore();
+}
+function drawTail(k, alpha) {
+  cx.save(); cx.globalAlpha = alpha;
+  cx.strokeStyle = k.col[k.isP ? 0 : 1]; cx.lineWidth = 2.4; cx.lineCap = 'round'; cx.lineJoin = 'round';
+  cx.beginPath(); cx.moveTo(k.tail[0].x, k.tail[0].y);
+  for (let i = 1; i < k.tail.length; i++) cx.lineTo(k.tail[i].x, k.tail[i].y);
+  cx.stroke();
+  for (let i = 2; i < k.tail.length; i += 2) {
+    cx.fillStyle = i % 4 === 0 ? k.col[0] : k.col[2];
+    cx.beginPath(); cx.arc(k.tail[i].x, k.tail[i].y, 2.4, 0, Math.PI * 2); cx.fill();
+  }
+  cx.restore();
+}
+function drawSpeed(k) {
+  // 引いているときの風の線
+  cx.save(); cx.strokeStyle = 'rgba(255,255,255,0.75)'; cx.lineWidth = 1.6; cx.lineCap = 'round';
+  const bx = -Math.sin(k.a), by = Math.cos(k.a);
+  for (let i = -1; i <= 1; i++) {
+    const ox = -by * i * 10, oy = bx * i * 10, l = 22 - Math.abs(i) * 6 + Math.sin(time * 30 + i) * 3;
+    cx.beginPath(); cx.moveTo(k.x + bx * 24 + ox, k.y + by * 24 + oy); cx.lineTo(k.x + bx * (24 + l) + ox, k.y + by * (24 + l) + oy); cx.stroke();
+  }
+  cx.restore();
+}
+function drawString(ax, ay, x, y, col, w, alpha = 1) {
+  cx.save(); cx.globalAlpha = alpha;
+  cx.strokeStyle = col; cx.lineWidth = w;
+  cx.beginPath(); cx.moveTo(ax, ay - 14); cx.lineTo(x, y); cx.stroke();
+  cx.restore();
+}
+
+function draw() {
+  cx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  cx.clearRect(0, 0, W, H);
+  cx.save();
+  cx.scale(S, S);
+  if (shake > 0) cx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+  drawSky();
+
+  if (state === 'title') {
+    drawTitleScene();
+  }
+
+  if (world) {
+    const P = world.P, A = anchors();
+    // 下の切れた糸
+    for (const l of world.lowerStrings) drawString(l.ax, l.ay, l.x, l.y, l.col, 1.2, Math.max(0, l.t / 1.2));
+    // 相手の糸
+    for (const e of world.enemies) drawString(e.anchor.x, e.anchor.y, e.x, e.y, e.col[2], e.kind === 'big' ? 3 : e.kind === 'swift' ? 1.2 : 1.6);
+    // 自分の糸
+    if (P && P.state === 'fly') {
+      const hot = world.enemies.some((e) => e.crossing);
+      const danger = world.enemies.some((e) => e.crossing && e.meter < -0.35);
+      const col = danger && Math.sin(time * 22) > 0 ? '#5fb0ff' : hot ? '#fff8d0' : '#ffffff';
+      drawString(P.anchor.x, P.anchor.y, P.x, P.y, col, hot ? 2.6 : 1.8);
+    }
+    // 落ちていく凧
+    for (const f of world.falling) {
+      const al = Math.max(0, Math.min(1, f.fade));
+      if (f.cutAt) drawString(f.cutAt.x, f.cutAt.y + 14, f.x, f.y, f.isP ? '#fff' : f.col[2], 1.2, al);
+      drawTail(f, al); drawKiteShape(f, al);
+    }
+    // 凧
+    for (const e of world.enemies) { if (e.ai.pull || e.launch > 0) drawSpeed(e); drawTail(e, 1); drawKiteShape(e, 1); }
+    if (P && P.state === 'fly') {
+      // 向きの矢印（はなしている間）
+      if (!(holding || P.launch > 0)) {
+        const len = 46;
+        cx.save();
+        cx.strokeStyle = 'rgba(255,255,255,0.85)'; cx.lineWidth = 2.5; cx.setLineDash([5, 5]);
+        const nx = Math.sin(P.a), ny = -Math.cos(P.a);
+        cx.beginPath(); cx.moveTo(P.x + nx * 24, P.y + ny * 24); cx.lineTo(P.x + nx * (24 + len), P.y + ny * (24 + len)); cx.stroke();
+        cx.setLineDash([]);
+        const tx = P.x + nx * (28 + len), ty = P.y + ny * (28 + len);
+        cx.fillStyle = 'rgba(255,255,255,0.95)';
+        cx.beginPath(); cx.moveTo(tx + nx * 6, ty + ny * 6); cx.lineTo(tx - ny * 6 - nx * 4, ty + nx * 6 - ny * 4); cx.lineTo(tx + ny * 6 - nx * 4, ty - nx * 6 - ny * 4); cx.closePath(); cx.fill();
+        cx.restore();
+      } else {
+        drawSpeed(P);
+      }
+      drawTail(P, 1);
+      // 自分の凧に光の輪
+      cx.save(); cx.strokeStyle = `rgba(255,255,255,${0.35 + 0.15 * Math.sin(time * 5)})`; cx.lineWidth = 2;
+      cx.beginPath(); cx.arc(P.x, P.y, 27, 0, Math.PI * 2); cx.stroke(); cx.restore();
+      drawKiteShape(P, P.launch > 0 ? 0.6 + 0.4 * Math.sin(time * 30) : 1);
+    }
+    // 切りあいのメーター
+    for (const e of world.enemies) {
+      if (!e.crossing || !e.cross) continue;
+      const m = Math.max(-1, Math.min(1, e.meter));
+      const x = e.cross.x, y = e.cross.y;
+      cx.save();
+      cx.fillStyle = 'rgba(30,30,40,0.55)';
+      cx.beginPath(); cx.arc(x, y, 18, 0, Math.PI * 2); cx.fill();
+      cx.lineWidth = 6; cx.lineCap = 'round';
+      if (m > 0) { cx.strokeStyle = '#ffcf4a'; cx.beginPath(); cx.arc(x, y, 14, -Math.PI / 2, -Math.PI / 2 + m * Math.PI * 2); cx.stroke(); }
+      if (m < 0) { cx.strokeStyle = '#6fb6ff'; cx.beginPath(); cx.arc(x, y, 14, -Math.PI / 2 + m * Math.PI * 2, -Math.PI / 2); cx.stroke(); }
+      cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(x, y, 3, 0, Math.PI * 2); cx.fill();
+      cx.restore();
+    }
+    drawTown();
+    // 凧あげの人
+    for (let i = 0; i < 4; i++) {
+      const used = world.enemies.find((e) => e.slot === i) || world.falling.find((f) => !f.isP && f.slot === i && f.fade > 0.3);
+      if (used) drawFlyer(A.E[i], ECOLS[i][0], used.ai && used.ai.pull);
+    }
+    drawFlyer(A.P, '#d8322c', holding && P && P.state === 'fly');
+  } else {
+    drawTown();
+  }
+  // 粒
+  for (const p of particles) {
+    cx.globalAlpha = Math.max(0, Math.min(1, p.t * 2.5));
+    cx.fillStyle = p.c; cx.beginPath(); cx.arc(p.x, p.y, p.r, 0, Math.PI * 2); cx.fill();
+  }
+  cx.globalAlpha = 1;
+  for (const p of popups) {
+    cx.globalAlpha = Math.min(1, p.t * 2);
+    cx.fillStyle = 'rgba(30,25,40,0.55)';
+    cx.font = `800 17px ${FONT}`;
+    const tw = cx.measureText(p.text).width;
+    const px = Math.max(tw / 2 + 6, Math.min(WW - tw / 2 - 6, p.x));
+    cx.fillRect(px - tw / 2 - 6, p.y - 16, tw + 12, 23);
+    cx.fillStyle = p.c; cx.textAlign = 'center'; cx.fillText(p.text, px, p.y + 1);
+  }
+  cx.globalAlpha = 1;
+  cx.restore();
+
+  // HUD（画面座標）
+  cx.save(); cx.scale(S, S);
+  if (state === 'play' || state === 'over') drawHUD();
+  if (banner && state === 'play') {
+    const a = Math.min(1, banner.t * 3);
+    cx.globalAlpha = a * 0.9;
+    cx.save(); cx.lineJoin = 'round'; cx.lineWidth = 6; cx.strokeStyle = 'rgba(25,30,60,0.7)';
+    cx.font = `900 34px ${FONT}`; cx.textAlign = 'center';
+    const by = WH * 0.3 - (1 - Math.min(1, banner.t)) * 10;
+    cx.strokeText(banner.text, WW / 2, by);
+    cx.fillStyle = '#fff6d0'; cx.fillText(banner.text, WW / 2, by);
+    cx.restore();
+    cx.globalAlpha = 1;
+  }
+  if (state === 'play') {
+    let txt = null;
+    if (hint2T > 0) txt = T.hint2; else if (hintT > 0) txt = T.hint;
+    if (txt) {
+      cx.globalAlpha = Math.min(1, (hint2T > 0 ? hint2T : hintT));
+      cx.fillStyle = 'rgba(20,25,40,0.65)'; cx.fillRect(0, WH - 46, WW, 34);
+      cx.fillStyle = '#fff'; fitText(txt, WW / 2, WH - 23, 16, WW - 20, 700);
+      cx.globalAlpha = 1;
+    }
+    if (world.P && world.P.state === 'fly' && world.P.y > GY - 90 && !holding) {
+      cx.fillStyle = `rgba(255,80,60,${0.7 + 0.3 * Math.sin(time * 14)})`;
+      fitText(T.danger, world.P.x, world.P.y - 34, 16, 120, 900);
+    }
+  }
+  if (state === 'title') drawTitleText();
+  if (state === 'over') drawOver();
+  cx.restore();
+}
+function drawHUD() {
+  cx.fillStyle = 'rgba(20,30,55,0.45)'; cx.fillRect(0, 0, WW, 54);
+  cx.fillStyle = '#fff';
+  cx.font = `900 26px ${FONT}`; cx.textAlign = 'left';
+  cx.fillText(String(world.score), 12, 34);
+  cx.font = `700 14px ${FONT}`; cx.fillStyle = '#dfe9ff';
+  cx.fillText(T.wave(world.wave), 12, 50);
+  cx.textAlign = 'right'; cx.fillStyle = '#dfe9ff';
+  cx.fillText(T.best + ' ' + Math.max(save.best, world.score), WW - 12, 22);
+  // 残りの凧
+  for (let i = 0; i < 3; i++) {
+    const x = WW - 22 - i * 22, y = 38;
+    cx.save(); cx.translate(x, y);
+    const on = i < world.lives;
+    cx.globalAlpha = on ? 1 : 0.25;
+    cx.fillStyle = '#d8322c';
+    cx.beginPath(); cx.moveTo(0, -9); cx.lineTo(7, -1); cx.lineTo(0, 8); cx.lineTo(-7, -1); cx.closePath(); cx.fill();
+    cx.fillStyle = '#fff6e8'; cx.beginPath(); cx.moveTo(0, -9); cx.lineTo(-7, -1); cx.lineTo(0, 8); cx.closePath(); cx.fill();
+    cx.restore();
+  }
+}
+let titleKites = null;
+function drawTitleScene() {
+  if (!titleKites) {
+    titleKites = [
+      { x: 0.3, y: 0.66, a: -0.3, col: ['#d8322c', '#fff6e8', '#7d1512'], ax: 0.5, isP: true, slot: 0 },
+      { x: 0.72, y: 0.6, a: 0.5, col: ECOLS[0], ax: 0.09, slot: 1 },
+    ];
+  }
+  for (const k of titleKites) {
+    const x = k.x * WW + Math.sin(time * 0.9 + k.ax * 9) * 14, y = TOP + k.y * (GY - TOP) * 0.9 + Math.sin(time * 1.3 + k.ax * 5) * 8;
+    drawString(k.ax * WW, GY + 26, x, y, k.isP ? '#fff' : k.col[2], 1.6);
+    const kk = { x, y, a: k.a + Math.sin(time * 1.1 + k.ax * 3) * 0.25, col: k.col, isP: k.isP };
+    drawKiteShape(kk, 1);
+  }
+  drawTown();
+  drawFlyer({ x: WW * 0.5, y: GY + 26 }, '#d8322c', false);
+  drawFlyer({ x: WW * 0.09, y: GY + 18 }, ECOLS[0][0], false);
+}
+function drawTitleText() {
+  const y0 = WH * 0.17;
+  cx.fillStyle = 'rgba(255,255,255,0.0)';
+  cx.lineWidth = 6; cx.strokeStyle = 'rgba(30,40,80,0.55)'; cx.lineJoin = 'round';
+  cx.font = `900 30px ${FONT}`; cx.textAlign = 'center';
+  cx.fillStyle = '#fff';
+  fitText(T.title1, WW / 2, y0, 30, WW - 40, 900);
+  cx.fillStyle = '#ffe9a8';
+  cx.save(); cx.shadowColor = 'rgba(20,30,70,0.6)'; cx.shadowBlur = 8;
+  fitText(T.title2, WW / 2, y0 + 50, 50, WW - 30, 900);
+  cx.restore();
+  cx.fillStyle = 'rgba(20,30,60,0.55)'; cx.fillRect(14, y0 + 72, WW - 28, 92);
+  cx.fillStyle = '#fff';
+  fitText(T.how1, WW / 2, y0 + 98, 16, WW - 44, 700);
+  fitText(T.how2, WW / 2, y0 + 124, 16, WW - 44, 700);
+  cx.fillStyle = '#ffe28a';
+  fitText(T.how3, WW / 2, y0 + 150, 16, WW - 44, 800);
+  if (save.best > 0) { cx.fillStyle = '#fff'; fitText(T.best + ' ' + save.best, WW / 2, y0 + 186, 15, WW - 40, 700); }
+  cx.fillStyle = 'rgba(20,30,60,0.55)'; cx.fillRect(0, WH - 74, WW, 44);
+  cx.globalAlpha = 0.6 + 0.4 * Math.sin(time * 4);
+  cx.fillStyle = '#fff';
+  fitText(T.start, WW / 2, WH - 44, 22, WW - 40, 800);
+  cx.globalAlpha = 1;
+}
+function drawOver() {
+  const a = Math.min(1, overT * 3);
+  cx.globalAlpha = a;
+  cx.fillStyle = 'rgba(15,20,40,0.62)'; cx.fillRect(0, 0, WW, WH);
+  cx.fillStyle = '#fff';
+  fitText(T.over, WW / 2, WH * 0.28, 24, WW - 40, 800);
+  cx.fillStyle = '#ffe9a8';
+  fitText(String(world.score) + (T.score ? ' ' + T.score : ''), WW / 2, WH * 0.4, 56, WW - 40, 900);
+  cx.fillStyle = '#dfe9ff';
+  fitText(T.waves(world.wave), WW / 2, WH * 0.47, 18, WW - 40, 700);
+  if (newBest) { cx.fillStyle = '#ffcf4a'; fitText(T.newBest, WW / 2, WH * 0.54, 24, WW - 40, 900); }
+  else { cx.fillStyle = '#fff'; fitText(T.best + ' ' + save.best, WW / 2, WH * 0.54, 18, WW - 40, 700); }
+  if (overT > 0.7) {
+    cx.globalAlpha = a * (0.6 + 0.4 * Math.sin(time * 4));
+    cx.fillStyle = '#fff'; fitText(T.again, WW / 2, WH * 0.7, 22, WW - 40, 800);
+  }
+  cx.globalAlpha = 1;
+}
+
+// ---------- ループ ----------
+function frame(ts) {
+  const dt = Math.min(0.05, Math.max(0, (ts - (lastT || ts)) / 1000));
+  lastT = ts;
+  let sdt = dt;
+  if (slow > 0) { slow -= dt; sdt = dt * 0.3; }
+  try { update(sdt); draw(); } catch (e) { console.error(e); }
+  requestAnimationFrame(frame);
+}
+resize();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
