@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>ゴトッ！石垣づくり</title>
+<style>
+html, body, canvas, * { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+html, body { overscroll-behavior: none; margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #1c2233; }
+canvas { display: block; width: 100vw; height: 100dvh; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script src="../../lib/matter-0.20.0.min.js"></script>
+<script>
+'use strict';
+for (const t of ['contextmenu', 'selectstart', 'gesturestart']) addEventListener(t, (e) => e.preventDefault(), { passive: false });
+const LANG = new URLSearchParams(location.search).get('lang') || (/^ja/i.test(navigator.language) ? 'ja' : 'en');
+const T = {
+  ja: {
+    title: 'ゴトッ！石垣づくり',
+    how1: 'ばらばらの自然石をすきまなく積んで、石垣をつくる。',
+    how2: '線まで積んだら「地震！」。ゆれても線に届いていれば合格。',
+    how3: 'ドラッグで動かし、はなして置く。↻で回す。',
+    tap: 'タップでスタート',
+    hint: 'ドラッグで動かして、はなすと置く ／ ↻ で回す',
+    stones: '石', stage: (n) => `${n}段目`, line: 'ここまで積む',
+    quake: '地震！', test: '地震でためす', pass: '合格！', fail: 'くずれた…',
+    noStone: '石が足りない…',
+    clear: (n) => `${n}段目 完成！`, next: 'タップで次へ', again: 'タップでもう一度',
+    best: 'ベスト', newBest: 'ベスト更新！', score: '点',
+    castle: '天守 完成！', reached: (n) => `${n}段目まで`, lost: 'ドボン',
+    bonus: (n) => `のこり石 ×${n}`,
+    keep: 'ゆれても線に届いていれば合格',
+    tight1: 'ピタッ', tight2: 'ガッチリ！', judge: '判定中…',
+    short: '線にとどかない！', charm: 'お守り−1・石+2', fellAt: (n) => `${n}段目でくずれた`,
+  },
+  en: {
+    title: 'Clunk! Castle Wall',
+    how1: 'Fit rough natural stones snugly into a castle wall.',
+    how2: 'Reach the line, then press QUAKE. Still at the line? You pass.',
+    how3: 'Drag to move, release to drop. ↻ rotates.',
+    tap: 'Tap to start',
+    hint: 'Drag to move, release to drop / ↻ to rotate',
+    stones: 'Stones', stage: (n) => `Tier ${n}`, line: 'Build to here',
+    quake: 'QUAKE!', test: 'Quake test', pass: 'Passed!', fail: 'Collapsed…',
+    noStone: 'Out of stones…',
+    clear: (n) => `Tier ${n} done!`, next: 'Tap to continue', again: 'Tap to play again',
+    best: 'Best', newBest: 'New best!', score: 'pts',
+    castle: 'Castle complete!', reached: (n) => `Reached tier ${n}`, lost: 'Splash',
+    bonus: (n) => `Spare stones ×${n}`,
+    keep: 'Still touching the line after the quake = pass',
+    tight1: 'Snug', tight2: 'Locked in!', judge: 'Checking…',
+    short: 'Below the line!', charm: 'Charm −1, +2 stones', fellAt: (n) => `Fell at tier ${n}`,
+  }
+}[LANG === 'ja' ? 'ja' : 'en'];
+
+const signal = (type, data = {}) => { try { parent.postMessage({ agf: type, ...data }, '*'); } catch (e) {} };
+let save = { best: 0, bestStage: 0 };
+addEventListener('message', (e) => { if (e.data && e.data.agf === 'loaded' && e.data.data) { save = Object.assign(save, e.data.data); } });
+try { parent.postMessage({ agf: 'load' }, '*'); } catch (e) {}
+
+const { Engine, Bodies, Composite, Body, Events, Vertices } = Matter;
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+const FONT = 'system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif';
+const WW = 360; // world width
+let W = 360, H = 640, DPR = 1, K = 1, WH = 640, GY = 560;
+const STAGES = 6;
+
+// ---------- audio ----------
+let AC = null, master = null, noiseBuf = null;
+function initAudio() {
+  try {
+    if (!AC) {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      master = AC.createGain(); master.gain.value = 0.55; master.connect(AC.destination);
+      noiseBuf = AC.createBuffer(1, AC.sampleRate * 1.5, AC.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (AC.state !== 'running') AC.resume();
+  } catch (e) {}
+}
+function noise(dur, freq, q, vol, type = 'lowpass', when = 0) {
+  if (!AC) return;
+  try {
+    const t = AC.currentTime + when;
+    const s = AC.createBufferSource(); s.buffer = noiseBuf;
+    const f = AC.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = AC.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    s.connect(f); f.connect(g); g.connect(master); s.start(t, vr() * 0.5); s.stop(t + dur + 0.05);
+  } catch (e) {}
+}
+function tone(freq, dur, vol, type = 'sine', when = 0, slide = 0) {
+  if (!AC) return;
+  try {
+    const t = AC.currentTime + when;
+    const o = AC.createOscillator(); o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq * slide), t + dur);
+    const g = AC.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05);
+  } catch (e) {}
+}
+let lastThud = 0;
+function sThud(v, mass) {
+  const now = performance.now(); if (now - lastThud < 40) return; lastThud = now;
+  const vol = Math.min(0.9, 0.15 + v * 0.12);
+  const low = 70 + 60 / Math.max(0.6, mass);
+  tone(low, 0.18, vol, 'sine', 0, 0.6);
+  noise(0.12, 900 + Math.random() * 500, 1.2, vol * 0.6, 'bandpass');
+  noise(0.05, 3000, 0.8, vol * 0.25, 'highpass');
+}
+function sFit(big) {
+  noise(0.03, 4200, 3, 0.25, 'bandpass'); tone(big ? 1320 : 990, 0.12, 0.14, 'square', 0.01, 0.98);
+  if (big) tone(1760, 0.2, 0.1, 'triangle', 0.08);
+}
+function sClick() { tone(900, 0.05, 0.12, 'triangle'); noise(0.04, 2500, 2, 0.1, 'bandpass'); }
+function sSplash() { noise(0.5, 1400, 0.7, 0.35, 'bandpass'); tone(500, 0.25, 0.1, 'sine', 0.02, 0.4); }
+let rumbleNode = null;
+function sRumble(on, strength = 1) {
+  if (!AC) return;
+  try {
+    if (on && !rumbleNode) {
+      const s = AC.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
+      const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 120;
+      const g = AC.createGain(); g.gain.value = 0.0001; g.gain.exponentialRampToValueAtTime(0.5 * strength, AC.currentTime + 0.4);
+      s.connect(f); f.connect(g); g.connect(master); s.start();
+      rumbleNode = { s, g };
+    } else if (!on && rumbleNode) {
+      const r = rumbleNode; rumbleNode = null;
+      r.g.gain.cancelScheduledValues(AC.currentTime);
+      r.g.gain.setValueAtTime(r.g.gain.value, AC.currentTime);
+      r.g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime + 0.6);
+      r.s.stop(AC.currentTime + 0.7);
+    }
+  } catch (e) {}
+}
+function sPass() {
+  // taiko + fue-ish
+  tone(90, 0.4, 0.6, 'sine', 0, 0.5); noise(0.15, 300, 1, 0.3, 'lowpass');
+  tone(90, 0.4, 0.6, 'sine', 0.22, 0.5); noise(0.15, 300, 1, 0.3, 'lowpass', 0.22);
+  const sc = [587, 659, 784, 880, 1175];
+  [0, 2, 3, 4].forEach((k, i) => tone(sc[k], 0.35, 0.12, 'triangle', 0.45 + i * 0.12));
+}
+function sFail(soft) {
+  if (soft) { tone(330, 0.3, 0.14, 'triangle', 0, 0.7); tone(247, 0.4, 0.12, 'triangle', 0.18, 0.8); return; }
+  for (let i = 0; i < 6; i++) noise(0.3, 400 + i * 150, 1, 0.3, 'bandpass', i * 0.08); tone(220, 0.8, 0.15, 'triangle', 0.1, 0.5); }
+function sCastle() {
+  const sc = [440, 523, 587, 659, 784, 880, 1047];
+  [0, 2, 4, 3, 4, 6].forEach((k, i) => tone(sc[k], 0.5, 0.13, 'triangle', i * 0.16));
+  [0, 0.5, 1.0].forEach((w) => { tone(80, 0.5, 0.6, 'sine', w, 0.5); noise(0.2, 300, 1, 0.3, 'lowpass', w); });
+}
+
+// ---------- layout ----------
+function resize() {
+  W = Math.max(1, innerWidth); H = Math.max(1, innerHeight);
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  K = W / WW; WH = H / K;
+  const newGY = WH - 78;
+  if (engine && ground && Math.abs(newGY - GY) > 0.5) {
+    const dy = newGY - GY;
+    for (const b of Composite.allBodies(engine.world)) Body.setPosition(b, { x: b.position.x, y: b.position.y + dy });
+  }
+  GY = newGY;
+}
+
+// ---------- physics ----------
+let engine = null, ground = null, groundX = WW / 2;
+const GROUND_W = 270;
+let stones = []; // {body, tone, specks, lost}
+function makeEngine() {
+  engine = Engine.create({ positionIterations: 12, velocityIterations: 10 });
+  engine.gravity.y = 1;
+  ground = Bodies.rectangle(WW / 2, GY + 40, GROUND_W, 80, { isStatic: true, friction: 1, frictionStatic: 2, label: 'ground' });
+  Composite.add(engine.world, ground);
+  Events.on(engine, 'collisionStart', (ev) => {
+    for (const p of ev.pairs) {
+      const a = p.bodyA, b = p.bodyB;
+      const rv = Math.hypot(a.velocity.x - b.velocity.x, a.velocity.y - b.velocity.y);
+      if (rv > 1.2) {
+        const m = Math.max(a.isStatic ? 0 : a.mass, b.isStatic ? 0 : b.mass);
+        sThud(rv, m * 0.6);
+        const c = p.collision && p.collision.supports && p.collision.supports[0];
+        if (c) dust(c.x, c.y, Math.min(12, 3 + rv * 1.5));
+        if (rv > 3) shake = Math.max(shake, Math.min(5, rv * 0.7));
+      }
+    }
+  });
+}
+
+let vseed = 12345;
+const vr = () => ((vseed = (vseed * 1103515245 + 12345) >>> 0) / 4294967296); // visual-only randomness
+function genStone(stage, kind) {
+  if (!kind && stage >= 2 && Math.random() < 0.16) kind = 'kaku';
+  if (kind === 'kaku') {
+    // long cut "kakuishi": a squared-off beam stone, steady but heavy to place
+    const hw = 34 + Math.random() * 8, hh = 11 + Math.random() * 4, c = 3 + Math.random() * 2;
+    const pts = [
+      { x: -hw + c, y: -hh }, { x: hw - c, y: -hh + (Math.random() - 0.5) * 2 }, { x: hw, y: -hh + c }, { x: hw, y: hh - c },
+      { x: hw - c, y: hh }, { x: -hw + c, y: hh }, { x: -hw, y: hh - c }, { x: -hw, y: -hh + c },
+    ];
+    const hull = Vertices.hull(pts); const cc = Vertices.centre(hull);
+    const specks = [];
+    for (let i = 0; i < 12; i++) specks.push({ x: (Math.random() - 0.5) * hw * 1.6, y: (Math.random() - 0.5) * hh * 1.4, s: 0.8 + Math.random() * 1.4, l: Math.random() < 0.5 ? -12 : 10 });
+    return { local: hull.map((p) => ({ x: p.x - cc.x, y: p.y - cc.y })), r: hw, hue: 32, sat: 14, lum: 64 + Math.random() * 6, specks, angle: 0, kaku: true };
+  }
+  // irregular convex polygon
+  const small = Math.random() < 0.22;
+  const r = small ? 14 + Math.random() * 5 : 23 + Math.random() * 11 + Math.min(4, stage * 0.7);
+  const n = 5 + Math.floor(Math.random() * 4);
+  const sx = 1 + Math.random() * 0.6, sy = 0.75 + Math.random() * 0.25;
+  const pts = [];
+  const off = Math.random() * Math.PI * 2;
+  for (let i = 0; i < n; i++) {
+    const a = off + (i / n) * Math.PI * 2 + (Math.random() - 0.5) * (Math.PI * 2 / n) * 0.6;
+    const rr = r * (0.78 + Math.random() * 0.3);
+    pts.push({ x: Math.cos(a) * rr * sx, y: Math.sin(a) * rr * sy });
+  }
+  const hull = Vertices.hull(pts);
+  const c = Vertices.centre(hull);
+  const local = hull.map((p) => ({ x: p.x - c.x, y: p.y - c.y }));
+  const lum = 42 + Math.random() * 22, hue = 25 + Math.random() * 30, sat = 4 + Math.random() * 10;
+  const specks = [];
+  for (let i = 0; i < 10; i++) {
+    const a = Math.random() * Math.PI * 2, d = Math.random() * r * 0.6;
+    specks.push({ x: Math.cos(a) * d * sx, y: Math.sin(a) * d * sy, s: 0.8 + Math.random() * 1.6, l: Math.random() < 0.5 ? -14 : 12 });
+  }
+  return { local, r: r * Math.max(sx, 1), hue, sat, lum, specks, angle: 0 };
+}
+function placeStone(st, x, y) {
+  const verts = st.local.map((p) => ({ x: p.x + x, y: p.y + y }));
+  const body = Bodies.fromVertices(x, y, [verts], {
+    friction: 0.9, frictionStatic: 1.6, restitution: 0.02, density: 0.0018, slop: 0.03,
+  });
+  Body.setPosition(body, { x, y });
+  Body.setAngle(body, st.angle);
+  // specks follow body: store local relative to centre at angle 0
+  const o = { body, st, lost: false, born: performance.now(), age: 0, settleT: 0, judged: false };
+  stones.push(o);
+  Composite.add(engine.world, body);
+  return o;
+}
+
+// ---------- game state ----------
+let state = 'title', stateT = 0;
+let stage = 1, score = 0, stonesLeft = 0, stoneQuota = 0;
+let cur = null, nextSt = null, curX = WW / 2, dropCool = 0, lostCount = 0;
+let hintT = 0, shake = 0, quakeT = 0, quakeAmp = 0, lineAnim = 0;
+let resultInfo = null, msg = null, msgT = 0;
+let particles = [], splashes = [], floats = [];
+let castleT = 0, baseLine = 0, charms = 3, failReason = '';
+let lastDroppedAt = 0, physAcc = 0, gTime = 0;
+
+function lineHeight(n) { // height above ground (units)
+  const maxH = Math.min(400, GY - 140);
+  return Math.round(maxH * (n + 0.5) / (STAGES + 0.5));
+}
+function stageQuota(n) { return 7 + Math.floor(n / 2); }
+function quakeStrength(n) { return 1.1 + n * 0.42; }
+
+function resetGame() {
+  if (engine) { Composite.clear(engine.world, false); Engine.clear(engine); }
+  stones = []; particles = []; splashes = []; floats = [];
+  makeEngine();
+  stage = 1; score = 0; lostCount = 0; charms = 3; failReason = '';
+  startStage();
+}
+function startStage() {
+  stoneQuota = stageQuota(stage); stonesLeft = stoneQuota;
+  cur = genStone(stage, stage >= 2 ? 'kaku' : null); nextSt = genStone(stage);
+  curX = WW / 2; dropCool = 0.3;
+  state = 'build'; stateT = 0; lineAnim = 0;
+}
+
+function settled(o) { const b = o.body; return b.speed < 0.18 && Math.abs(b.angularSpeed) < 0.012; }
+function wallHeight(onlySettled) {
+  let top = GY;
+  for (const o of stones) {
+    if (o.lost) continue;
+    const b = o.body;
+    if (b.position.y > GY + 5) continue;
+    if (b.position.x < groundX - GROUND_W / 2 - 30 || b.position.x > groundX + GROUND_W / 2 + 30) continue;
+    if (onlySettled && !settled(o)) continue;
+    top = Math.min(top, b.bounds.min.y);
+  }
+  return GY - top;
+}
+function stackTopAll() {
+  let top = GY;
+  for (const o of stones) if (!o.lost) top = Math.min(top, o.body.bounds.min.y);
+  return top;
+}
+function allSettled() { return stones.every((o) => o.lost || settled(o)); }
+
+// ---------- input ----------
+let drag = null;
+const btnRot = { x: 0, y: 0, r: 30 };
+const btnTest = { x: 0, y: 0, w: 120, h: 50 };
+function layoutButtons() {
+  btnRot.x = WW - 48; btnRot.y = WH - 42; btnRot.r = 30;
+  btnTest.w = 132; btnTest.h = 50; btnTest.x = 14; btnTest.y = WH - 42 - 25;
+}
+function toWorld(e) { return { x: e.clientX / K, y: e.clientY / K }; }
+function canTest() {
+  return state === 'build' && wallHeight(true) >= lineHeight(stage) - 0.5 && gTime - lastDroppedAt > 500;
+}
+cv.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  initAudio();
+  const p = toWorld(e);
+  if (state === 'title') { resetGame(); hintT = 5; signal('start'); sClick(); return; }
+  if ((state === 'fail' || state === 'done') && stateT > 0.7) { resetGame(); hintT = 0; signal('start'); sClick(); return; }
+  if (state === 'clear' && stateT > 0.7) { stage++; startStage(); sClick(); return; }
+  if (state !== 'build') return;
+  if (Math.hypot(p.x - btnRot.x, p.y - btnRot.y) < btnRot.r + 8) {
+    if (cur) { cur.angle += Math.PI / 6; cur.rotAnim = 1; sClick(); }
+    return;
+  }
+  if (p.x > btnTest.x - 6 && p.x < btnTest.x + btnTest.w + 6 && p.y > btnTest.y - 6 && p.y < btnTest.y + btnTest.h + 6) {
+    if (canTest()) startQuake();
+    return; // never drop a stone from the button corner
+  }
+  if (!cur) return;
+  drag ={ id: e.pointerId, lx: p.x, moved: 0 };
+  try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+});
+cv.addEventListener('pointermove', (e) => {
+  if (!drag || drag.id !== e.pointerId) return;
+  const p = toWorld(e);
+  const dx = p.x - drag.lx; drag.lx = p.x; drag.moved += Math.abs(dx);
+  curX = Math.max(14, Math.min(WW - 14, curX + dx * 1.15));
+});
+function endDrag(e, drop) {
+  if (!drag || drag.id !== e.pointerId) return;
+  drag = null;
+  if (drop && state === 'build' && cur) dropCurrent();
+}
+cv.addEventListener('pointerup', (e) => endDrag(e, true));
+cv.addEventListener('pointercancel', (e) => endDrag(e, false));
+
+function hangY() {
+  const top = stackTopAll();
+  const y = Math.min(top - 22 - (cur ? cur.r * 0.8 : 20), GY - 60);
+  return Math.max(70 + (cur ? cur.r * 0.6 : 20), y);
+}
+function dropCurrent() {
+  placeStone(cur, curX, hangY());
+  stonesLeft--; lastDroppedAt = gTime;
+  cur = stonesLeft > 0 ? nextSt : null;
+  nextSt = stonesLeft > 1 ? genStone(stage) : null;
+  dropCool = 0.35; hintT = Math.min(hintT, 0.6);
+}
+function startQuake() {
+  state = 'test'; stateT = 0; quakeT = 0; quakeAmp = quakeStrength(stage);
+  sRumble(true, Math.min(1.4, 0.6 + stage * 0.12));
+  for (const o of stones) o.judged = true;
+  msgT = 0;
+}
+
+// ---------- particles ----------
+function dust(x, y, n) {
+  for (let i = 0; i < n; i++) particles.push({ x, y, vx: (Math.random() - 0.5) * 70, vy: -Math.random() * 50 - 5, life: 0.5 + Math.random() * 0.4, t: 0, s: 1.5 + Math.random() * 2.5 });
+}
+function splash(x) {
+  splashes.push({ x, t: 0 });
+  for (let i = 0; i < 14; i++) particles.push({ x, y: GY + 30, vx: (Math.random() - 0.5) * 90, vy: -Math.random() * 140 - 40, life: 0.7, t: 0, s: 2 + Math.random() * 2, water: true });
+}
+
+// ---------- update ----------
+let last = performance.now();
+function step(dt) {
+  stateT += dt; gTime += dt * 1000;
+  if (hintT > 0) hintT -= dt;
+  if (dropCool > 0) dropCool -= dt;
+  if (msgT > 0) msgT -= dt;
+  shake = Math.max(0, shake - dt * 18);
+  lineAnim += dt;
+  if (cur && cur.rotAnim) cur.rotAnim = Math.max(0, cur.rotAnim - dt * 8);
+
+  if (engine && state !== 'title') {
+    // quake
+    const FIX = 1 / 120;
+    physAcc = Math.min(physAcc + dt, FIX * 8);
+    while (physAcc >= FIX) {
+      physAcc -= FIX;
+      let gx = WW / 2;
+      if (state === 'test') {
+        quakeT += FIX;
+        const dur = 3.2;
+        if (quakeT < dur) {
+          const env = Math.min(1, quakeT / 0.5) * Math.min(1, (dur - quakeT) / 0.6);
+          gx = WW / 2 + Math.sin(quakeT * Math.PI * 2 * 2.2) * quakeAmp * env + Math.sin(quakeT * 17.3) * quakeAmp * 0.3 * env;
+          shake = Math.max(shake, (2 + quakeAmp) * env * 0.9);
+        } else if (rumbleNode) sRumble(false);
+        Body.setPosition(ground, { x: gx, y: GY + 40 }, true);
+      } else if (groundX !== WW / 2 || ground.velocity.x) {
+        Body.setPosition(ground, { x: WW / 2, y: GY + 40 }, false); Body.setVelocity(ground, { x: 0, y: 0 });
+      }
+      groundX = gx;
+      Engine.update(engine, FIX * 1000);
+    }
+    // lost stones
+    for (const o of stones) {
+      if (o.lost) continue;
+      if (o.body.position.y > GY + 20 && (o.body.position.x < groundX - GROUND_W / 2 || o.body.position.x > groundX + GROUND_W / 2)) {
+        o.lost = true; Composite.remove(engine.world, o.body); splash(o.body.position.x); sSplash(); lostCount++;
+        if (state === 'build') { msg = T.lost; msgT = 0.9; }
+      } else if (o.body.position.y > WH + 100) { o.lost = true; Composite.remove(engine.world, o.body); }
+    }
+    // fit judgement: how many neighbours does a freshly placed stone rest on?
+    if (state === 'build') for (const o of stones) {
+      if (o.lost || o.judged) continue;
+      o.age += dt;
+      if (o.age < 0.4) continue;
+      if (settled(o)) o.settleT += dt; else o.settleT = 0;
+      if (o.settleT > 0.25 || o.age > 4) {
+        o.judged = true;
+        const ids = new Set();
+        for (const p of engine.pairs.list) {
+          if (!p.isActive) continue;
+          const a = p.bodyA.parent || p.bodyA, b = p.bodyB.parent || p.bodyB;
+          if (a === o.body) ids.add(b.id); else if (b === o.body) ids.add(a.id);
+        }
+        const n = ids.size;
+        if (n >= 2) {
+          const big = n >= 3;
+          const add = big ? 40 : 10;
+          score += add;
+          floats.push({ x: o.body.position.x, y: o.body.bounds.min.y - 6, t: 0, text: (big ? T.tight2 : T.tight1) + ` +${add}`, big });
+          sFit(big);
+          o.glow = 1;
+        }
+      }
+    }
+    if (state === 'test' && quakeT > 4.8 && (allSettled() || quakeT > 7)) {
+      const hgt = wallHeight(false);
+      if (hgt >= lineHeight(stage) - 12) {
+        const add = 100 * stage + 30 * stonesLeft;
+        score += add;
+        resultInfo = { add, spare: stonesLeft };
+        if (stage >= STAGES) { finish(true); }
+        else { state = 'clear'; stateT = 0; sPass(); castleT = 0; signal('end', { score }); }
+      } else useCharm(T.short);
+    }
+    if (state === 'build' && !cur && stateT > 0.2 && gTime - lastDroppedAt > 900 && allSettled()) {
+      if (wallHeight(true) >= lineHeight(stage) - 0.5) startQuake();
+      else useCharm(T.noStone);
+    }
+  }
+  for (const p of particles) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.water ? 400 : 60) * dt; p.vx *= 0.96; }
+  particles = particles.filter((p) => p.t < p.life);
+  for (const s of splashes) s.t += dt;
+  for (const f of floats) f.t += dt;
+  floats = floats.filter((f) => f.t < 1.3);
+  for (const o of stones) if (o.glow) o.glow = Math.max(0, o.glow - dt * 1.5);
+  splashes = splashes.filter((s) => s.t < 1);
+  if (state === 'clear' || state === 'done') castleT += dt;
+}
+function useCharm(reason) {
+  if (rumbleNode) sRumble(false);
+  failReason = reason;
+  if (charms > 1) {
+    charms--;
+    state = 'build'; stateT = 0;
+    stonesLeft += 2; stoneQuota += 2;
+    if (!cur) { cur = genStone(stage); }
+    if (!nextSt) nextSt = genStone(stage);
+    msg = reason + ' ' + T.charm; msgT = 2.4;
+    sFail(true);
+    for (const o of stones) o.judged = true;
+  } else { charms = 0; msg = reason; finish(false); }
+}
+function finish(win) {
+  state = win ? 'done' : 'fail'; stateT = 0; castleT = 0;
+  if (rumbleNode) sRumble(false);
+  const isBest = score > (save.best || 0);
+  if (isBest) save.best = score;
+  save.bestStage = Math.max(save.bestStage || 0, win ? STAGES : stage - 1);
+  resultInfo = Object.assign(resultInfo || {}, { isBest });
+  try { parent.postMessage({ agf: 'save', data: save }, '*'); } catch (e) {}
+  signal('end', { score });
+  if (win) sCastle(); else sFail();
+}
+
+// ---------- draw ----------
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function fitText(s, x, y, size, maxW, weight = 700, color = '#fff', align = 'center') {
+  ctx.font = `${weight} ${size}px ${FONT}`;
+  let w = ctx.measureText(s).width;
+  if (w > maxW) { size = Math.max(10, size * maxW / w); ctx.font = `${weight} ${size}px ${FONT}`; }
+  ctx.textAlign = align; ctx.fillStyle = color; ctx.fillText(s, x, y);
+}
+function drawBg() {
+  const g = ctx.createLinearGradient(0, 0, 0, WH);
+  g.addColorStop(0, '#2b3557'); g.addColorStop(0.55, '#c9776a'); g.addColorStop(0.8, '#f0b77a');
+  ctx.fillStyle = g; ctx.fillRect(-20, -20, WW + 40, WH + 40);
+  // sun
+  ctx.fillStyle = 'rgba(255,230,180,0.85)'; ctx.beginPath(); ctx.arc(270, GY - 120, 26, 0, 7); ctx.fill();
+  // mountains
+  ctx.fillStyle = '#6b5a6e';
+  ctx.beginPath(); ctx.moveTo(-10, GY - 40);
+  for (let x = -10; x <= WW + 10; x += 20) ctx.lineTo(x, GY - 70 - Math.sin(x * 0.02) * 30 - Math.sin(x * 0.05 + 1) * 12);
+  ctx.lineTo(WW + 10, GY); ctx.lineTo(-10, GY); ctx.fill();
+  ctx.fillStyle = '#4c4256';
+  ctx.beginPath(); ctx.moveTo(-10, GY);
+  for (let x = -10; x <= WW + 10; x += 16) ctx.lineTo(x, GY - 30 - Math.sin(x * 0.035 + 2) * 14);
+  ctx.lineTo(WW + 10, GY); ctx.fill();
+}
+function drawGroundWater() {
+  // moat
+  const wy = GY + 26;
+  const wg = ctx.createLinearGradient(0, wy, 0, WH);
+  wg.addColorStop(0, '#3e6b86'); wg.addColorStop(1, '#1d3446');
+  ctx.fillStyle = wg; ctx.fillRect(-20, wy, WW + 40, WH - wy + 40);
+  ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1.2;
+  const tt = performance.now() / 1000;
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath();
+    const y = wy + 8 + i * 12;
+    for (let x = -10; x < WW + 10; x += 6) ctx.lineTo(x, y + Math.sin(x * 0.08 + tt * 2 + i) * 1.6);
+    ctx.stroke();
+  }
+  for (const s of splashes) { ctx.strokeStyle = `rgba(255,255,255,${0.6 * (1 - s.t)})`; ctx.beginPath(); ctx.ellipse(s.x, wy + 4, 8 + s.t * 30, 3 + s.t * 6, 0, 0, 7); ctx.stroke(); }
+  // foundation (ground)
+  const gx = groundX - GROUND_W / 2;
+  ctx.fillStyle = '#5b4a3a'; ctx.fillRect(gx, GY, GROUND_W, WH - GY + 30);
+  ctx.fillStyle = '#7a6448'; ctx.fillRect(gx, GY, GROUND_W, 6);
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  for (let i = 0; i < 9; i++) ctx.fillRect(gx + 10 + i * 30, GY + 14 + (i % 3) * 14, 14, 3);
+  ctx.fillStyle = '#3d3127'; ctx.fillRect(gx - 3, GY, 3, WH); ctx.fillRect(gx + GROUND_W, GY, 3, WH);
+}
+function stonePath(vs) { ctx.beginPath(); ctx.moveTo(vs[0].x, vs[0].y); for (let i = 1; i < vs.length; i++) ctx.lineTo(vs[i].x, vs[i].y); ctx.closePath(); }
+function drawStoneShape(st, vs, cx, cy, ang, alpha = 1) {
+  ctx.globalAlpha = alpha;
+  stonePath(vs);
+  ctx.fillStyle = `hsl(${st.hue},${st.sat}%,${st.lum}%)`; ctx.fill();
+  // specks
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  for (const s of st.specks) {
+    ctx.fillStyle = `hsl(${st.hue},${st.sat}%,${st.lum + s.l}%)`;
+    ctx.fillRect(cx + s.x * ca - s.y * sa, cy + s.x * sa + s.y * ca, s.s, s.s);
+  }
+  // edge shading
+  ctx.lineWidth = 2.2;
+  for (let i = 0; i < vs.length; i++) {
+    const a = vs[i], b = vs[(i + 1) % vs.length];
+    const ex = b.x - a.x, ey = b.y - a.y, l = Math.hypot(ex, ey) || 1;
+    const ny = ex / l; // outward normal y for CW? hull orientation: compute below
+    const nyy = -ex / l;
+    const up = (st.cw ? nyy : ny);
+    ctx.strokeStyle = up < -0.3 ? `hsla(${st.hue},20%,${Math.min(92, st.lum + 26)}%,0.9)` : up > 0.3 ? `hsla(${st.hue},10%,${st.lum - 22}%,0.9)` : `hsla(${st.hue},10%,${st.lum - 10}%,0.8)`;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+function orient(st, vs) {
+  if (st.cw !== undefined) return;
+  let s = 0; for (let i = 0; i < vs.length; i++) { const a = vs[i], b = vs[(i + 1) % vs.length]; s += a.x * b.y - b.x * a.y; }
+  // canvas y-down: s>0 means clockwise visually. Outward normal for clockwise (y-down) polygon edge (ex,ey) is (-ey, ex)
+  st.cw = s > 0;
+}
+function drawStones() {
+  for (const o of stones) {
+    if (o.lost) continue;
+    const b = o.body; orient(o.st, b.vertices);
+    drawStoneShape(o.st, b.vertices, b.position.x, b.position.y, b.angle);
+    if (o.glow) {
+      stonePath(b.vertices); ctx.strokeStyle = `rgba(255,236,150,${o.glow})`; ctx.lineWidth = 3; ctx.stroke();
+    }
+  }
+}
+function drawFloats() {
+  for (const f of floats) {
+    const a = Math.min(1, (1.3 - f.t) * 2);
+    ctx.globalAlpha = a;
+    const sc = 1 + Math.max(0, 0.25 - f.t) * 2;
+    ctx.save(); ctx.translate(Math.max(50, Math.min(WW - 50, f.x)), f.y - f.t * 26); ctx.scale(sc, sc);
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(40,20,10,0.7)';
+    ctx.font = `900 ${f.big ? 20 : 16}px ${FONT}`; ctx.textAlign = 'center';
+    ctx.strokeText(f.text, 0, 0);
+    ctx.fillStyle = f.big ? '#ffe066' : '#fff3c8'; ctx.fillText(f.text, 0, 0);
+    ctx.restore(); ctx.globalAlpha = 1;
+  }
+}
+function curVerts(st, x, y, ang) {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  return st.local.map((p) => ({ x: x + p.x * c - p.y * s, y: y + p.x * s + p.y * c }));
+}
+function drawCurrent() {
+  if (!cur || state !== 'build') return;
+  const y = hangY();
+  const ang = cur.angle - (cur.rotAnim || 0) * Math.PI / 6;
+  const vs = curVerts(cur, curX, y, ang);
+  orient(cur, vs);
+  // drop guide
+  let minX = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const v of vs) { minX = Math.min(minX, v.x); maxX = Math.max(maxX, v.x); maxY = Math.max(maxY, v.y); }
+  ctx.fillStyle = 'rgba(255,255,255,0.10)'; ctx.fillRect(minX, maxY, maxX - minX, GY - maxY);
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.setLineDash([4, 5]); ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(minX, maxY); ctx.lineTo(minX, GY); ctx.moveTo(maxX, maxY); ctx.lineTo(maxX, GY); ctx.stroke(); ctx.setLineDash([]);
+  // rope
+  ctx.strokeStyle = '#d9c39a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(curX, 0); ctx.lineTo(curX, y); ctx.stroke();
+  drawStoneShape(cur, vs, curX, y, ang, dropCool > 0 ? 0.5 : 1);
+}
+function drawLine() {
+  const lh = lineHeight(stage), y = GY - lh;
+  const ok = wallHeight(state !== 'test') >= lh - (state === 'test' ? 12 : 0.5);
+  const pulse = 0.55 + 0.35 * Math.sin(lineAnim * 4);
+  ctx.strokeStyle = ok ? `rgba(140,255,170,${pulse})` : state === 'test' ? `rgba(255,110,90,${pulse + 0.1})` : `rgba(255,240,200,${pulse})`;
+  ctx.lineWidth = 2; ctx.setLineDash([10, 7]);
+  ctx.beginPath(); ctx.moveTo(groundX - GROUND_W / 2 - 6, y); ctx.lineTo(groundX + GROUND_W / 2 + 6, y); ctx.stroke(); ctx.setLineDash([]);
+  fitText(T.line, WW - 8, y - 6, 12, 120, 700, ok ? '#b8ffc8' : '#fff1d6', 'right');
+  // previous lines (achieved)
+  for (let n = 1; n < stage; n++) {
+    const yy = GY - lineHeight(n);
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(groundX - GROUND_W / 2, yy); ctx.lineTo(groundX + GROUND_W / 2, yy); ctx.stroke();
+  }
+}
+function drawHUD() {
+  ctx.fillStyle = 'rgba(20,24,40,0.55)'; ctx.fillRect(0, 0, WW, 48);
+  fitText(`${score}`, 12, 26, 20, 100, 800, '#fff', 'left');
+  for (let i = 0; i < 3; i++) {
+    const on = i < charms;
+    ctx.fillStyle = on ? '#e2584a' : 'rgba(255,255,255,0.15)';
+    rr(12 + i * 13, 33, 9, 12, 2); ctx.fill();
+    if (on) { ctx.fillStyle = '#ffe3a0'; ctx.fillRect(15 + i * 13, 36, 3, 2); }
+  }
+  fitText(T.stage(stage) + ` / ${STAGES}`, WW / 2 - 10, 21, 14, 110, 700, '#ffe2b0');
+  // stones left as dots
+  const n = stoneQuota; const left = stonesLeft;
+  const dw = Math.min(10, 110 / n);
+  for (let i = 0; i < n; i++) {
+    ctx.fillStyle = i < left ? '#e8dcc4' : 'rgba(255,255,255,0.18)';
+    ctx.beginPath(); ctx.arc(WW / 2 - 10 - (n - 1) * dw / 2 + i * dw, 36, Math.min(3.6, dw * 0.38), 0, 7); ctx.fill();
+  }
+  // next stone preview
+  fitText(LANG === 'ja' ? 'つぎ' : 'Next', WW - 58, 30, 12, 40, 700, '#ccc', 'right');
+  if (nextSt) {
+    const vs = curVerts(nextSt, 0, 0, nextSt.angle);
+    const sc = 18 / nextSt.r;
+    ctx.save(); ctx.translate(WW - 30, 25); ctx.scale(sc, sc); orient(nextSt, vs);
+    drawStoneShape(nextSt, vs, 0, 0, nextSt.angle); ctx.restore();
+  } else fitText('—', WW - 30, 31, 14, 30, 700, '#888');
+}
+function drawButtons() {
+  if (state !== 'build') return;
+  // rotate
+  ctx.fillStyle = 'rgba(30,30,40,0.6)'; ctx.beginPath(); ctx.arc(btnRot.x, btnRot.y, btnRot.r, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#ffe9c4'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(btnRot.x, btnRot.y, 13, -Math.PI * 0.85, Math.PI * 0.55); ctx.stroke();
+  const ax = btnRot.x + Math.cos(Math.PI * 0.55) * 13, ay = btnRot.y + Math.sin(Math.PI * 0.55) * 13;
+  ctx.fillStyle = '#ffe9c4'; ctx.beginPath(); ctx.moveTo(ax - 7, ay - 1); ctx.lineTo(ax + 4, ay - 7); ctx.lineTo(ax + 3, ay + 6); ctx.fill();
+  // test
+  const can = canTest();
+  if (can) {
+    const pul = 1 + Math.sin(lineAnim * 6) * 0.04;
+    ctx.save(); ctx.translate(btnTest.x + btnTest.w / 2, btnTest.y + btnTest.h / 2); ctx.scale(pul, pul);
+    rr(-btnTest.w / 2, -btnTest.h / 2, btnTest.w, btnTest.h, 12);
+    ctx.fillStyle = '#c8372d'; ctx.fill(); ctx.strokeStyle = '#ffd7a0'; ctx.lineWidth = 2; ctx.stroke();
+    fitText(T.test, 0, 6, 17, btnTest.w - 14, 800, '#fff');
+    ctx.restore();
+  }
+}
+function drawParticles() {
+  for (const p of particles) {
+    const a = 1 - p.t / p.life;
+    ctx.fillStyle = p.water ? `rgba(200,230,255,${a})` : `rgba(230,210,180,${a * 0.8})`;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.s, 0, 7); ctx.fill();
+  }
+}
+function drawCastle(alpha, topY, floors = 3) {
+  // tenshu silhouette on top of wall; grows one floor every two tiers
+  const cx = groundX;
+  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(cx, topY + (1 - alpha) * 20);
+  const wall = '#f4efe6', roof = '#2f3a4a';
+  ctx.fillStyle = wall; ctx.fillRect(-46, -38, 92, 38);
+  ctx.fillStyle = roof;
+  ctx.beginPath(); ctx.moveTo(-62, -36); ctx.lineTo(62, -36); ctx.lineTo(44, -52); ctx.lineTo(-44, -52); ctx.fill();
+  for (let i = -3; i <= 3; i++) ctx.fillRect(i * 12 - 3, -28, 6, 9);
+  if (floors >= 2) {
+    ctx.fillStyle = wall; ctx.fillRect(-32, -80, 64, 28);
+    ctx.fillStyle = roof;
+    ctx.beginPath(); ctx.moveTo(-46, -78); ctx.lineTo(46, -78); ctx.lineTo(30, -94); ctx.lineTo(-30, -94); ctx.fill();
+    for (let i = -2; i <= 2; i++) ctx.fillRect(i * 11 - 3, -70, 6, 8);
+  }
+  if (floors >= 3) {
+    ctx.fillStyle = wall; ctx.fillRect(-18, -114, 36, 20);
+    ctx.fillStyle = roof;
+    ctx.beginPath(); ctx.moveTo(-30, -112); ctx.lineTo(30, -112); ctx.lineTo(0, -132); ctx.fill();
+    ctx.fillStyle = '#e8b54a'; ctx.fillRect(-12, -134, 5, 5); ctx.fillRect(7, -134, 5, 5);
+  }
+  ctx.restore();
+}
+function panel(lines, y0) {
+  ctx.fillStyle = 'rgba(16,18,30,0.72)'; rr(24, y0, WW - 48, lines.h, 16); ctx.fill();
+}
+function draw() {
+  ctx.setTransform(DPR * K, 0, 0, DPR * K, 0, 0);
+  ctx.clearRect(0, 0, WW, WH);
+  const sx = shake ? (vr() - 0.5) * shake : 0, sy = shake ? (vr() - 0.5) * shake * 0.6 : 0;
+  ctx.save(); ctx.translate(sx, sy);
+  drawBg();
+  if (state === 'title') {
+    drawGroundWater();
+    // demo wall
+    drawTitle();
+    ctx.restore(); return;
+  }
+  drawGroundWater();
+  if (state === 'build' || state === 'test') drawLine();
+  drawStones();
+  drawCurrent();
+  drawParticles();
+  drawFloats();
+  if (state === 'done' || state === 'clear') drawCastle(Math.min(1, castleT * 1.2), GY - wallHeight(false) + 4, state === 'done' ? 3 : Math.ceil(stage / 2));
+  ctx.restore();
+  drawHUD();
+  drawButtons();
+  if (hintT > 0 && state === 'build') {
+    ctx.globalAlpha = Math.min(1, hintT);
+    ctx.fillStyle = 'rgba(0,0,0,0.5)'; rr(16, GY - 46, WW - 32, 30, 10); ctx.fill();
+    fitText(T.hint, WW / 2, GY - 26, 13, WW - 48, 600, '#fff');
+    ctx.globalAlpha = 1;
+  }
+  if (msgT > 0 && msg) {
+    ctx.globalAlpha = Math.min(1, msgT * 2);
+    fitText(msg, WW / 2, 120, 34, WW - 40, 900, state === 'test' ? '#ffdd88' : '#9fd8ff');
+    ctx.globalAlpha = 1;
+  }
+  if (state === 'test') {
+    if (quakeT < 3.2) { const s = 1 + Math.sin(quakeT * 30) * 0.04; ctx.save(); ctx.translate(WW / 2, 110); ctx.scale(s, s); fitText(T.quake, 0, 0, 40, WW - 40, 900, '#ffdd88'); ctx.restore(); }
+    else fitText(T.judge, WW / 2, 110, 24, WW - 40, 800, '#fff');
+    fitText(T.keep, WW / 2, 140, 13, WW - 30, 600, '#ffeedd');
+  }
+  if (state === 'clear') {
+    const y0 = 58; const h = 190;
+    ctx.fillStyle = 'rgba(16,18,30,0.72)'; rr(24, y0, WW - 48, h, 16); ctx.fill();
+    fitText(T.pass, WW / 2, y0 + 46, 34, WW - 80, 900, '#9dffb8');
+    fitText(T.clear(stage), WW / 2, y0 + 80, 18, WW - 80, 700, '#ffe2b0');
+    fitText(`+${resultInfo.add}  (${T.bonus(resultInfo.spare)})`, WW / 2, y0 + 112, 16, WW - 80, 700, '#fff');
+    fitText(`${score} ${T.score}`, WW / 2, y0 + 142, 22, WW - 80, 800, '#fff');
+    if (stateT > 0.7) fitText(T.next, WW / 2, y0 + 176, 16, WW - 80, 700, '#ffd27a');
+  }
+  if (state === 'fail' || state === 'done') {
+    const win = state === 'done';
+    const y0 = win ? WH * 0.08 + 50 : WH * 0.22; const h = 200;
+    ctx.fillStyle = 'rgba(16,18,30,0.75)'; rr(24, y0, WW - 48, h, 16); ctx.fill();
+    fitText(win ? T.castle : T.fellAt(stage), WW / 2, y0 + 44, 30, WW - 80, 900, win ? '#ffe28a' : '#ffb0a0');
+    fitText(win ? T.reached(STAGES) : failReason, WW / 2, y0 + 76, 16, WW - 80, 700, '#ddd');
+    fitText(`${score} ${T.score}`, WW / 2, y0 + 116, 34, WW - 80, 900, '#fff');
+    fitText(resultInfo && resultInfo.isBest && score > 0 ? T.newBest : `${T.best} ${save.best || 0}`, WW / 2, y0 + 146, 16, WW - 80, 700, resultInfo && resultInfo.isBest && score > 0 ? '#ffd27a' : '#bbb');
+    if (stateT > 0.7) fitText(T.again, WW / 2, y0 + 182, 16, WW - 80, 700, '#ffd27a');
+  }
+}
+let demo = null;
+function drawTitle() {
+  // static decorative wall
+  if (!demo || demo.gy !== GY) {
+    // pre-simulate a small wall with real physics so the title shows a believable stack
+    const eng = Engine.create({ positionIterations: 10, velocityIterations: 8 });
+    Composite.add(eng.world, Bodies.rectangle(WW / 2, GY + 40, GROUND_W, 80, { isStatic: true, friction: 1 }));
+    const list = [];
+    const xs = [-100, -50, 0, 50, 100, -75, -25, 25, 75, -50, 0, 50, -25, 25];
+    xs.forEach((x, i) => {
+      const st = genStone(1);
+      const y = GY - 40 - Math.floor(i / 5) * 60 - (i >= 9 ? 40 : 0);
+      const b = Bodies.fromVertices(WW / 2 + x, y, [st.local.map((p) => ({ x: p.x + WW / 2 + x, y: p.y + y }))], { friction: 0.9, frictionStatic: 1.6, restitution: 0 });
+      Body.setPosition(b, { x: WW / 2 + x, y }); Body.setAngle(b, Math.random() * 0.6 - 0.3);
+      list.push({ st, b, at: i * 25 });
+    });
+    for (let f = 0; f < 700; f++) {
+      for (const d of list) if (d.at === f) Composite.add(eng.world, d.b);
+      Engine.update(eng, 1000 / 60);
+    }
+    let top = GY;
+    for (const d of list) if (d.b.position.y < GY && Math.abs(d.b.position.x - WW / 2) < 60) top = Math.min(top, d.b.bounds.min.y);
+    demo = { gy: GY, top, items: list.filter((d) => d.b.position.y < GY + 10).map((d) => ({ st: d.st, vs: d.b.vertices.map((v) => ({ x: v.x, y: v.y })), x: d.b.position.x, y: d.b.position.y, a: d.b.angle })) };
+  }
+  drawCastle(1, demo.top + 6);
+  for (const d of demo.items) { orient(d.st, d.vs); drawStoneShape(d.st, d.vs, d.x, d.y, d.a); }
+  const y0 = WH * 0.12;
+  fitText(T.title, WW / 2, y0 + 10, 36, WW - 30, 900, '#fff8e8');
+  fitText(T.how1, WW / 2, y0 + 50, 14, WW - 30, 600, '#fff');
+  fitText(T.how2, WW / 2, y0 + 72, 14, WW - 30, 600, '#fff');
+  fitText(T.how3, WW / 2, y0 + 94, 14, WW - 30, 600, '#fff');
+  const a = 0.6 + 0.4 * Math.sin(performance.now() / 300);
+  ctx.globalAlpha = a; fitText(T.tap, WW / 2, y0 + 140, 20, WW - 40, 800, '#ffd27a'); ctx.globalAlpha = 1;
+  if (save.best) fitText(`${T.best} ${save.best}`, WW / 2, y0 + 168, 14, WW - 40, 600, '#eee');
+}
+
+function loop(now) {
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
+  if (cv.width !== Math.round(innerWidth * Math.min(2, devicePixelRatio || 1)) || cv.height !== Math.round(innerHeight * Math.min(2, devicePixelRatio || 1))) { resize(); layoutButtons(); }
+  try { step(dt); draw(); } catch (e) { console.error(e); }
+  requestAnimationFrame(loop);
+}
+addEventListener('resize', () => { resize(); layoutButtons(); });
+resize(); layoutButtons();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
