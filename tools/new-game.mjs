@@ -43,13 +43,14 @@ writeMeta(id, {
   improvements: [],
   planning: {
     genreDraw: { ja: draw.ja, en: draw.en, of: draw.of },
+    motif: '',   // 作るものの題材（実在の遊び・道具・行事など。無ければ「なし」）。tools/check-idea.mjs で確かめたもの
     candidates: [{ idea: '', ideaEn: '', fromDraw: true }, { idea: '', ideaEn: '', fromDraw: false }, { idea: '', ideaEn: '', fromDraw: false }],
     chosen: null,
   },
   structure: { goal: '', ending: '', input: [] },   // 作品の構造（GAME_SPEC.md「作品の構造」）
   i18n: { en: { title: '', concept: '', howToPlay: '', libraryDecision: '', soundDecision: '' } },
   createdAt: now.iso,
-  specVersion: 11,
+  specVersion: 12,
   maker: String(a.maker).toLowerCase(),
   credits: [{ role: 'main', name: a.name, vendor: a.vendor || '', model: a.model, via: a.via || '' }],
   generation: {

@@ -1,10 +1,10 @@
-// 過去の作品の一覧（似た企画を避けるため）: node tools/recent.mjs [--limit 40]
+// 過去の作品の一覧（似た企画を避けるため）: node tools/recent.mjs [--limit N]（既定は全件）
 // 題材だけでなく、作品の構造（目指すもの・終わり方・中心の操作）の偏りも集計して表示する。
 // ※ 閉じた系の実験なので、人間の評価は表示しない（AIは評価を見ない）。
 import path from 'node:path';
 import { GAMES_DIR, listGameIds, readJson, parseArgs, STRUCTURE, structureOf } from './lib.mjs';
 
-const limit = Number(parseArgs().limit) || 40;
+const limit = Number(parseArgs().limit) || Infinity;   // 古い作品と同じ企画を作らないよう、既定で全件を見せる
 const games = listGameIds().slice(-limit)
   .map((id) => ({ id, m: readJson(path.join(GAMES_DIR, id, 'meta.json')) }))
   .filter((g) => g.m?.title)
@@ -36,5 +36,6 @@ console.log('');
 console.log('## 作品の一覧（古い順）');
 for (const { id, m, s } of games) {
   const tag = s ? `［${STRUCTURE.goal[s.goal]} / ${STRUCTURE.ending[s.ending]} / ${s.input.map((k) => STRUCTURE.input[k]).join('・')}］` : '［構造の記録なし］';
-  console.log(`${id}  ${m.title}（${m.genre}）${tag}: ${m.concept || ''}`);
+  const motif = m.planning?.motif ? `［題材: ${m.planning.motif}］` : '';
+  console.log(`${id}  ${m.title}（${m.genre}）${motif}${tag}: ${m.concept || ''}`);
 }

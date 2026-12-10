@@ -263,3 +263,46 @@ export function checkImprovements(list) {
   const bad = list.filter((x) => !x?.found || !x?.changed || !x?.foundEn || !x?.changedEn).length;
   return bad ? ['improvements の各回に found / changed / foundEn / changedEn を書く'] : [];
 }
+
+// ---------- 過去作品との重なり（同じ題材・近すぎる企画を作らないため） ----------
+// 比べるために文字をそろえる（カタカナ→ひらがな、記号・空白・数字を除く）
+const normJa = (s) => String(s || '').replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60))
+  .replace(/[\s、。，．,.!！?？・「」『』（）()［］\[\]…ー〜~\-—:：;；0-9０-９]/g, '');
+const bigrams = (s) => { const t = normJa(s), o = new Set(); for (let i = 0; i < t.length - 1; i++) o.add(t.slice(i, i + 2)); return o; };
+// 近さ = 共通する2文字のかたまりの重みの合計 ÷ 短いほうの重みの合計。どの作品にも出てくる言葉（「なぞる」「タップ」など）は軽く、珍しい言葉ほど重く数える
+const overlap = (a, b, idf) => {
+  if (!a.size || !b.size) return 0;
+  const w = (k) => idf.get(k) ?? idf.max;
+  let n = 0, sa = 0, sb = 0;
+  for (const k of a) { sa += w(k); if (b.has(k)) n += w(k); }
+  for (const k of b) sb += w(k);
+  return n / Math.min(sa, sb);
+};
+export const IDEA_TOO_CLOSE = 0.27;   // 企画の文章（題名・企画意図・遊び方）がこれ以上近いと、同じ企画とみなす（201本の時点で、これ以上の組はすべて同じ題材の重複だった）
+export const IDEA_CLOSE = 0.20;       // これ以上なら「近い」として知らせる
+// 題材が「なし（オリジナル）」か
+export const noMotif = (m) => !m || /^(なし|無し|オリジナル|none)/i.test(String(m).trim());
+// 公開済みの過去作品のうち、同じ題材のものと、企画の文章が近いものを返す
+//   motif: 題材（ゲームのもとになった実在の遊び・道具・行事・スポーツ・仕事など。無ければ「なし」）
+//   text : 題名・企画意図・遊び方をつなげた文章
+export function findOverlaps({ motif, text, excludeId } = {}) {
+  const past = listGameIds().filter((id) => id !== excludeId)
+    .map((id) => ({ id, m: readJson(path.join(GAMES_DIR, id, 'meta.json')) }))
+    .filter((g) => g.m?.status === 'published');
+  // 題材は「金魚すくい、きんぎょすくい」のように表記違いを並べて書ける
+  const keys = noMotif(motif) ? [] : String(motif).split(/[,，、／\/]/).map(normJa).filter((k) => k.length >= 2);
+  const sameMotif = past.filter((g) => {
+    const own = String(g.m.planning?.motif || '').split(/[,，、／\/]/).map(normJa).filter((k) => k.length >= 2);
+    const body = normJa([g.m.title, g.m.concept, g.m.howToPlay].join(' '));
+    return keys.some((k) => body.includes(k) || own.some((o) => o.includes(k) || k.includes(o)));
+  }).map((g) => ({ id: g.id, title: g.m.title }));
+  const docs = past.map((g) => ({ g, b: bigrams([g.m.title, g.m.concept, g.m.howToPlay].join(' ')) }));
+  const df = new Map();
+  for (const d of docs) for (const k of d.b) df.set(k, (df.get(k) || 0) + 1);
+  const idf = new Map([...df].map(([k, n]) => [k, Math.log((docs.length + 1) / (n + 1))]));
+  idf.max = Math.log(docs.length + 1);
+  const mine = bigrams(text);
+  const close = docs.map(({ g, b }) => ({ id: g.id, title: g.m.title, score: overlap(mine, b, idf) }))
+    .filter((x) => x.score >= IDEA_CLOSE).sort((a, b) => b.score - a.score).slice(0, 5);
+  return { sameMotif, close, tooClose: close.filter((x) => x.score >= IDEA_TOO_CLOSE) };
+}

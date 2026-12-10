@@ -12,7 +12,7 @@
 // 実行すると、プレイ画像は数枚だけ WebP に縮小して残し、残りは削除する（操作ログ session.json は残る）。
 import fs from 'node:fs';
 import path from 'node:path';
-import { gameDir, readMeta, writeMeta, readJson, parseArgs, jstNow, settings, toWebp, dirSize, checkStructure, checkPlanning, checkImprovements } from './lib.mjs';
+import { gameDir, readMeta, writeMeta, readJson, parseArgs, jstNow, settings, toWebp, dirSize, checkStructure, checkPlanning, checkImprovements, findOverlaps } from './lib.mjs';
 
 const a = parseArgs();
 const id = a._[0];
@@ -102,6 +102,15 @@ const missing = [
   ...((meta.specVersion || 0) >= 7 ? checkPlanning(meta.planning, meta.genre) : []),
   // 仕様9以降は、「遊んで直す」を2回以上
   ...((meta.specVersion || 0) >= 9 ? checkImprovements(meta.improvements) : []),
+  // 仕様12以降は、題材を記録し、過去の作品と同じ題材・近すぎる企画は公開しない
+  ...((meta.specVersion || 0) >= 12 ? (() => {
+    if (!meta.planning?.motif) return ['planning.motif（題材。無ければ「なし」）を書く'];
+    const r = findOverlaps({ motif: meta.planning.motif, text: [meta.title, meta.concept, meta.howToPlay].join(' '), excludeId: id });
+    return [
+      ...(r.sameMotif.length ? [`同じ題材「${meta.planning.motif}」の作品がすでにある: ${r.sameMotif.slice(0, 5).map((g) => g.title).join('、')}`] : []),
+      ...(r.tooClose.length ? [`過去の作品と企画が近すぎる: ${r.tooClose.map((g) => `${g.title}（${g.score.toFixed(2)}）`).join('、')}`] : []),
+    ];
+  })() : []),
 ];
 if (missing.length) console.warn(`⚠ meta.json の未記入項目: ${missing.join(', ')}（埋めてから再実行すると公開されます）`);
 if (!meta.autoTest?.passed) console.warn('⚠ 自動テストに合格していません（node tools/validate.mjs で確認）');

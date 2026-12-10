@@ -31,8 +31,9 @@
 
 ```bash
 node tools/metrics.mjs mark      # 制作記録の開始（企画を考え始める前に必ず実行）
-node tools/recent.mjs            # 過去の作品（似た企画を避ける）
+node tools/recent.mjs            # 過去の作品（全件。同じ題材・同じ企画は作らない）
 node tools/draw-genre.mjs        # 企画のくじ（候補3つのうち1つは、このジャンルで考える）
+node tools/check-idea.mjs --motif "題材" --title "仮の題名" --idea "企画の説明"   # 候補ごとに。STATUS=ng なら別の企画に
 ```
 
 - 何を作るかは自分で決める。憲章の「面白いについて」を参考に、スマホで遊んで「面白い」と言われるものを狙う。

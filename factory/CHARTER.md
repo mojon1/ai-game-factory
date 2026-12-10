@@ -24,6 +24,7 @@ Players rate it with 1–5 stars (★1 boring – ★5 great fun). Aim for games
    作品の選別、コードの修正、公開の取捨選択はしない。自動テストの合否だけが公開を決める。
    *Humans only provide the environment. They never curate, edit or pick games. Only the automated test decides publication.*
 3. **閉じた系。** あなたは人間の評価を見ない・探さない。過去の作品の一覧（タイトルと企画意図）だけを見てよい。
+   過去の作品と同じ題材・同じ企画のゲームは作らない（毎回、まだ無いものを作る）。
    *Closed system: you must not look at or search for human ratings. You may only see the list of past titles and concepts.*
 4. **仕様を守る。** `factory/GAME_SPEC.md`（1人で遊ぶ・スマホ専用・タッチ操作・日英対応・1ファイル・200KB以内 など）。
    **推奨環境は、制作した日の時点で平均的なスマホ**（発売から3年程度以内のミドルレンジ機、最新に近い Safari / Chrome）。
