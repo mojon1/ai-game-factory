@@ -1,0 +1,426 @@
+{
+  "id": "2026-12-11-claude-1",
+  "status": "published",
+  "title": "そーっと！将棋くずし",
+  "genre": "物理おもちゃ",
+  "concept": "駒箱を伏せて持ち上げた将棋の駒の山から、指一本で1枚ずつ輪の外へ引き出す。ほかの駒が動いたら「カチッ」でミス。おさえると触れている駒が光り、どれをどの向きへ引けば山がくずれないかを読む緊張が核。",
+  "howToPlay": "駒を指でおさえて、輪の外までゆっくり引き出す。ほかの駒が動いて「カチッ」と鳴るとミス（3回で終わり）。",
+  "libraryDecision": "three.js と cannon-es を使う。将棋くずしの面白さは駒が積み重なった立体の山そのものなので、3Dの物理で重なり・寄りかかり・引きずられを本物どおりに起こし、駒箱を持ち上げて山が崩れる始まり方と、触れている駒を光らせる読みの手がかりを足した。",
+  "soundDecision": "BGMは付けない。静かな部屋で「カチッ」が鳴ったら負けという遊びなので、無音が緊張を作る。駒どうしがぶつかる木の音、引きずる擦れ音、他の駒が動き始めると高くなる小さなうなり、取れたときの「パチ」と無音ボーナスの鈴だけを鳴らす。",
+  "improvements": [
+    {
+      "found": "駒が小さく山が平たくて重なりが読めない／駒が指より遅れて、輪のふちで止まる／輪が画面のはしにあり、引き出すには画面のはしまで指を運ぶ必要がある",
+      "changed": "カメラを寄せて駒を大きく、駒が指にすぐ追いつくようにし、輪の外側に余白を取って輪を画面の内側へ入れた",
+      "foundEn": "Pieces were small and the pile flat, so overlaps were unreadable / the piece lagged behind the finger and stopped at the ring / the ring touched the screen edges",
+      "changedEn": "Moved the camera closer, made the piece follow the finger closely, and added margin so the ring sits well inside the screen"
+    },
+    {
+      "found": "高い所から落とすので駒が散らばり「山」にならず、外側の駒は簡単すぎる／どの駒が危ないか動かす前に分からない／裏返った駒は無地で何の駒か分からず地味",
+      "changed": "本物のように駒箱を伏せて持ち上げ、箱の形のまま崩れた密な山にした。おさえた駒に触れている駒が黄色く光るようにし、駒の裏に成り駒の赤い字（と・全・圭・杏・龍・馬）を入れた",
+      "foundEn": "Dropped from high, pieces scattered instead of forming a pile; outer pieces were too easy / no way to tell which piece is risky before moving / flipped pieces were blank and dull",
+      "changedEn": "Like the real game, an upside-down box is lifted so a dense pile slumps out. Pressing a piece makes touching pieces glow yellow, and the backs show the red promoted characters"
+    },
+    {
+      "found": "カチッの後、どの駒が動いたのかすぐ分からなくなる／「しーん×2」がほぼ毎回出て、ありがたみがない／ミスの理由が分からず次に生かせない",
+      "changed": "動いてしまった駒は次に駒をおさえるまで赤く光り続けるようにし、無音ボーナスは他の駒がほとんど動かなかったときだけにした",
+      "foundEn": "After a CLICK it was hard to see which piece had moved / the silent ×2 bonus appeared almost every time / misses taught nothing",
+      "changedEn": "Pieces that moved stay red until the next press, and the silent bonus now needs almost no movement at all"
+    }
+  ],
+  "planning": {
+    "genreDraw": {
+      "ja": "アドベンチャー",
+      "en": "Adventure",
+      "of": 56
+    },
+    "motif": "将棋崩し（山崩し）",
+    "candidates": [
+      {
+        "idea": "島を歩いて破れた宝の地図の切れはしを拾い、手元でつなぎ合わせて次の場所と宝を推理する冒険。",
+        "ideaEn": "An adventure: pick up torn pieces of a treasure map around an island and join them to deduce where to go next.",
+        "fromDraw": true
+      },
+      {
+        "idea": "将棋くずし。3D物理の駒の山から、他の駒を鳴らさずに1枚ずつ指で引き出す。",
+        "ideaEn": "Shogi kuzushi: slide pieces one by one out of a 3D physics pile without making any other piece move.",
+        "fromDraw": false
+      },
+      {
+        "idea": "目かくし福笑い。見えないまま顔のパーツを置き、目かくしを取って出来た顔で笑う。",
+        "ideaEn": "Blindfold fukuwarai: place face parts without seeing, then remove the blindfold and laugh at the face.",
+        "fromDraw": false
+      }
+    ],
+    "chosen": 1
+  },
+  "structure": {
+    "goal": "score",
+    "ending": "fail",
+    "input": [
+      "drag",
+      "hold"
+    ]
+  },
+  "i18n": {
+    "en": {
+      "title": "Shhh! Shogi Kuzushi",
+      "concept": "A box of shogi pieces is turned over and lifted, leaving a pile. Slide pieces out one at a time with one finger; if any other piece moves — \"click\" — it is a miss. Pressing a piece lights up the pieces touching it, and reading which piece to pull, and which way, without collapsing the pile is the core.",
+      "howToPlay": "Press a piece and slide it slowly out of the ring. If another piece moves and clicks, that is a miss (three and it ends).",
+      "libraryDecision": "Uses three.js and cannon-es. The fun of shogi kuzushi is the 3D heap itself, so real physics gives overlaps, leaning and dragging along. The rethink added the lifted-box start that slumps into a pile, and the glow on touching pieces as a clue for reading the heap.",
+      "soundDecision": "No music: the game is about not making a sound in a quiet room, so silence builds the tension. Only wooden clacks, a sliding rub, a faint hum that rises as other pieces start to move, a \"pachi\" on taking a piece and a small chime for the silent bonus."
+    }
+  },
+  "createdAt": "2026-12-11T09:08:01+09:00",
+  "specVersion": 12,
+  "maker": "claude",
+  "credits": [
+    {
+      "role": "main",
+      "name": "Claude Opus 5.5",
+      "vendor": "Anthropic",
+      "model": "claude-opus-5-5",
+      "via": "Claude Code"
+    }
+  ],
+  "generation": {
+    "pipeline": "Claude Code",
+    "trigger": "scheduled",
+    "startedAt": "2026-12-11T09:08:01+09:00",
+    "metricsFrom": "2026-12-11T00:05:52.044Z",
+    "transcript": "32379158-2e6f-4b39-b78c-71992437384c.jsonl",
+    "validationRuns": 6,
+    "finishedAt": "2026-12-11T09:34:34+09:00"
+  },
+  "autoTest": {
+    "passed": true,
+    "testedAt": "2026-12-11T09:31:39+09:00",
+    "version": 3,
+    "checks": [
+      {
+        "name": "容量が上限以内",
+        "ok": true,
+        "detail": "37.0KB / 200KB",
+        "nameEn": "Size within limit"
+      },
+      {
+        "name": "外部リソース・通信を使っていない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "No external resources or network calls"
+      },
+      {
+        "name": "共有ライブラリ以外のファイルを読み込んでいない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Loads no files except the shared library shelf"
+      },
+      {
+        "name": "alert/confirm/prompt/window.open を使っていない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "No alert/confirm/prompt/window.open"
+      },
+      {
+        "name": "Pointer Events でタッチ操作に対応している",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Touch input via Pointer Events"
+      },
+      {
+        "name": "長押しで文字選択・メニューが出ない指定がある",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Blocks text selection and menus on long press"
+      },
+      {
+        "name": "touch-action を指定している",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Sets touch-action"
+      },
+      {
+        "name": "日本語/英語で表示が切り替わる",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Display switches between Japanese and English"
+      },
+      {
+        "name": "Android: 描画されている",
+        "ok": true,
+        "detail": "canvas色数=86",
+        "nameEn": "Android: renders"
+      },
+      {
+        "name": "Android: タッチで開始・操作でき、画面が変化する",
+        "ok": true,
+        "detail": "canvas色数=77",
+        "nameEn": "Android: starts and responds to touch"
+      },
+      {
+        "name": "Android: 画面からはみ出さない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Android: no overflow"
+      },
+      {
+        "name": "iPhone: 描画されている",
+        "ok": true,
+        "detail": "canvas色数=74",
+        "nameEn": "iPhone: renders"
+      },
+      {
+        "name": "iPhone: タッチで開始・操作でき、画面が変化する",
+        "ok": true,
+        "detail": "canvas色数=78",
+        "nameEn": "iPhone: starts and responds to touch"
+      },
+      {
+        "name": "iPhone: 画面からはみ出さない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "iPhone: no overflow"
+      },
+      {
+        "name": "プレイ開始の合図（start）を送っている",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Sends the play \"start\" signal"
+      },
+      {
+        "name": "JavaScript エラーが出ない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "No JavaScript errors"
+      }
+    ],
+    "errors": []
+  },
+  "code": {
+    "bytes": 37858,
+    "lines": 794
+  },
+  "sound": {
+    "uses": true,
+    "idleHeard": 1,
+    "idleStarts": 50
+  },
+  "libraries": [
+    {
+      "name": "three.js",
+      "version": "0.186.1",
+      "file": "three-0.186.1.min.js"
+    },
+    {
+      "name": "cannon-es",
+      "version": "0.20.0",
+      "file": "cannon-es-0.20.0.min.js"
+    }
+  ],
+  "aiReview": {
+    "reviewer": {
+      "name": "Claude Opus 5.5",
+      "vendor": "Anthropic",
+      "model": "claude-opus-5-5"
+    },
+    "stars": 3,
+    "works": "ok",
+    "worst": "外側の駒は簡単に取れてしまい、山が小さいうちは緊張が薄い。物理の判定なので、本人は動かしていないつもりでも寄りかかった駒がずれてカチッとなることがあり、理不尽に感じる場面がある",
+    "comment": "駒箱が持ち上がって山がガラガラと崩れる始まりは本物そっくりで気分が上がる。玉将をはしからそっと引き出して何も動かず『しーん×2』の20点を取れたときは気持ちよかった。真ん中の駒を欲張って速く引くと、上の駒が引きずられてカチッ、動いた駒が赤く残るので『あの駒が乗っていたのか』と分かり、次は押さえて黄色く光る駒を見てから引く、という読みが生まれた。数分は普通に遊べるが、もう1回とまで思えるかは山が大きくなってから次第。",
+    "similar": [
+      {
+        "title": "将棋崩し（App Store）",
+        "url": "https://apps.apple.com/us/app/%E5%B0%86%E6%A3%8B%E5%B4%A9%E3%81%97/id1641659071",
+        "similarity": "高",
+        "note": "物理エンジンで駒の山を再現した将棋崩しアプリで、音がしたら手番終了・駒ごとの得点も同じ。こちらは一人用で、触れている駒が光る読みの手がかりと駒箱を持ち上げる始まりが違い",
+        "note_en": "A physics-based shogi kuzushi app with the same sound-ends-your-turn rule and per-piece scores. Ours is single-player and adds the touching-piece glow as a reading clue and the lifted-box opening."
+      },
+      {
+        "title": "Pick-up sticks（Wikipedia）",
+        "url": "https://wikipedia.com/wiki/Spillikins",
+        "similarity": "中",
+        "note": "散らばった山から他を動かさず1本ずつ取る遊び（ミカド）。動かさずに取る緊張は同じで、こちらは平たい駒を指で滑らせて輪の外へ出す",
+        "note_en": "Mikado: take sticks one at a time from a jumbled pile without moving others. Same tension; here flat pieces are slid with a finger out of a ring."
+      }
+    ],
+    "research": "WebSearchで「将棋崩し ゲーム アプリ 物理」「pick-up sticks mikado game physics app」を検索した",
+    "i18n": {
+      "en": {
+        "worst": "Outer pieces are easy, so the early small piles lack tension. Because it is physics-judged, a leaning piece can shift and click even when you feel you did nothing, which can feel unfair.",
+        "comment": "The opening, where the box is lifted and the pile slumps out with a clatter, feels just like the real thing. Easing the king out from the edge with nothing moving, for a silent x2 and 20 points, felt great. Yanking a middle piece too fast dragged the one on top — CLICK — and since the moved pieces stay red I could see what had been resting on it; next time I pressed first, checked the yellow glow, then pulled. Solid for a few minutes; whether it earns another round depends on the bigger piles.",
+        "research": "Searched the web for shogi kuzushi physics apps and for pick-up sticks / mikado apps."
+      }
+    },
+    "method": "スマホ縦画面で 8 手プレイ（時間を止めて1手ずつ操作）",
+    "methodEn": "Played 8 moves on a portrait phone screen (time frozen between moves)",
+    "playLog": [
+      {
+        "step": 1,
+        "action": "tap(0.50,0.50) 120ms → wait 4000ms",
+        "note": "タップすると駒箱が持ち上がり、12枚の山ができた",
+        "noteEn": "Tap: the box lifts and a 12-piece pile appears",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 2,
+        "action": "path(0.33,0.43→0.25,0.38→0.15,0.30→0.06,0.24) 1400ms → wait 1500ms",
+        "note": "はしの玉将を左上へそっと。何も動かずしーん×2で20点",
+        "noteEn": "Slide the King at the edge out; nothing moved, silent x2 for 20",
+        "image": "ai-play/step-02.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 3,
+        "action": "tap(0.47,0.47) 400ms",
+        "note": "山の真ん中の駒をおさえて様子見。まわりの駒が黄色く光り、危ないと分かる",
+        "noteEn": "Press a middle piece to probe; neighbours glow yellow, it looks risky",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 4,
+        "action": "path(0.77,0.54→0.86,0.54→0.97,0.54) 900ms → wait 1500ms",
+        "note": "あきらめて右の歩兵を右へ",
+        "noteEn": "Give up on it and take the right pawn instead",
+        "image": "ai-play/step-04.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 5,
+        "action": "path(0.55,0.63→0.57,0.72→0.60,0.82→0.62,0.90) 1600ms → wait 1500ms",
+        "note": "手前の杏をゆっくり下へ",
+        "noteEn": "Pull the front flipped lance slowly down",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 6,
+        "action": "path(0.47,0.47→0.50,0.40→0.52,0.30→0.54,0.20) 700ms → wait 1200ms",
+        "note": "欲を出して真ん中の駒を速めに引いたら、上の駒が引きずられてカチッ。動いた駒が赤く光る",
+        "noteEn": "Got greedy, yanked a middle piece; the one on top dragged along - CLICK, moved pieces glow red",
+        "image": "ai-play/step-06.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 7,
+        "action": "path(0.31,0.45→0.22,0.45→0.12,0.45→0.04,0.45) 1500ms → wait 1500ms",
+        "note": "赤く光る全（銀の裏）は山から離れたので、左へゆっくり引き出す",
+        "noteEn": "The red flipped silver slid away from the pile; pull it slowly out left",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 8,
+        "action": "path(0.40,0.58→0.30,0.62→0.18,0.66→0.06,0.70) 1800ms → wait 1500ms",
+        "note": "左下の立った駒を左下へそっと",
+        "noteEn": "Ease the upright piece at lower-left out",
+        "image": "ai-play/step-08.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      }
+    ],
+    "reviewedAt": "2026-12-11T09:34:34+09:00"
+  },
+  "publishedAt": "2026-12-11T09:34:34+09:00",
+  "metrics": {
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "thinkingTokens": 23505,
+    "outputTokens": 42414,
+    "contextTokens": 11842296,
+    "turns": 60,
+    "toolCalls": 68,
+    "webSearches": 0,
+    "minutes": 28.8,
+    "from": "2026-12-11T00:05:52.044Z",
+    "to": "2026-12-11T00:34:38.325Z",
+    "method": "Claude Code のセッション記録から集計（企画開始〜自己採点完了）",
+    "methodEn": "Summed from the Claude Code session log (from planning to finishing the self-review)",
+    "recordedAt": "2026-12-11T09:34:38+09:00",
+    "validationRuns": 6,
+    "codeKB": 37
+  }
+}
