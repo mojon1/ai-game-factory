@@ -1,0 +1,492 @@
+{
+  "id": "2026-12-16-claude-1",
+  "status": "published",
+  "title": "パタパタ！おとしリバーシ",
+  "genre": "落ち物パズル",
+  "concept": "リバーシの「はさんで返す」を落ち物パズルにした。落とした石がはさんだ石をパタパタ返し、横一列が同じ色になると消える。金色の床もはさむ相手になるので、白の柱の上に黒を1つ置けば床まで一気に返せる。2手先を読んで一列をそろえるのが核。",
+  "howToPlay": "指でねらう列を選び、はなすと石が落ちる。右上の「つぎ」をタップすると色を入れかえられる。",
+  "libraryDecision": "使わない。石を縦につぶして裏返す動きは Canvas 2D で十分きれいに見え、盤面を真上から読むゲームなので3Dの奥行きは読みやすさを下げると判断した。",
+  "soundDecision": "BGMは付けず、効果音だけ。石が落ちる「コッ」という木の音と、返るたびに音階が上がる「パタパタ」の音で、たくさん返したときほど音が駆け上がって気持ちいい。読むゲームなので曲で考えを邪魔しない。",
+  "improvements": [
+    {
+      "found": "①いちばん下の段は下からはさめないので、白黒が混ざって埋まると二度と消せない ②返る石の印が灰色の輪で、何色に返るのか分かりにくい ③タイトルの説明が実際の決め手（どこに置けば消えるか）を伝えていない",
+      "changed": "金色の床も「はさむ相手」にした（縦に並んだ相手の石は床まで返る）。返る石には返ったあとの色の丸と金の輪を出す。床を金色に塗り、使われた所が光る。タイトルに「金色の床も、はさむ相手になる」と書いた。",
+      "foundEn": "(1) The bottom row can never be sandwiched from below, so a mixed full bottom row is stuck forever (2) Flip markers were grey rings that did not show the resulting color (3) The title text did not explain what actually makes rows clear",
+      "changedEn": "The golden floor now counts as a sandwiching end (a vertical run of opposite discs flips all the way down). Flip markers show the new color with a gold ring; the floor is gold and lights up when used. Added the floor rule to the title."
+    },
+    {
+      "found": "①最初のせり上がりまで12手もあり、序盤に緊張がない ②同じ色ばかり続いて盤が一色になり、はさむ楽しさが減る ③消えたときの点数表示が小さく、石の動きにまぎれる",
+      "changed": "最初のせり上がりを9手目に、以後も早めにし、自動で落ちるまでの時間も短くした。色の出方を偏りにくくした。点数・れんさ表示を大きくし、ぽんと飛び出す動きを付けた。",
+      "foundEn": "(1) 12 drops before the first rising row: no tension early (2) Long runs of one color made the board monochrome and less interesting (3) The score popup on clears was small and lost among moving discs",
+      "changedEn": "First rise at 9 drops and faster afterwards, shorter auto-drop time; less streaky colors; bigger popping score/chain text."
+    },
+    {
+      "found": "①せり上がりが突然来て、どんな段が来るか読めない ②それでも同じ色が5つ以上続く場面があり、置き場所がなくなる ③終わりの画面の文字が白い石に重なって読みにくい",
+      "changed": "次にせり上がる段を床の下に予告し、直前は赤いわくで光らせる（あと3手から表示）。同じ色は3つまでしか続かないようにした。終わりの画面を暗くし、連鎖がない時は連鎖数を出さない。",
+      "foundEn": "(1) Rising rows came suddenly with no way to plan (2) Still saw runs of 5+ same-color discs, leaving nowhere safe to drop (3) End-screen text was hard to read over white discs",
+      "changedEn": "The next rising row is previewed under the floor (from 3 drops before, blinking red at the end). At most 3 same colors in a row. Darker end screen; chain count only shown when 2+."
+    }
+  ],
+  "planning": {
+    "genreDraw": {
+      "ja": "落ち物パズル",
+      "en": "Falling-block puzzle",
+      "of": 56
+    },
+    "motif": "リバーシ（オセロ）",
+    "candidates": [
+      {
+        "idea": "【くじ：落ち物パズル】白黒の石を落とし、はさんだ石を返して、横一列を同じ色でそろえて消すリバーシの落ち物。",
+        "ideaEn": "[Draw: falling-block puzzle] Drop black/white discs, flip sandwiched ones Reversi-style, and clear rows of one color.",
+        "fromDraw": true
+      },
+      {
+        "idea": "除夜の鐘。撞木の綱を引いてはなし、前の響きが消える前に次を突いて響きを重ね、百八つを突ききる。",
+        "ideaEn": "New Year temple bell: pull and release the log so each strike overlaps the fading hum, 108 times.",
+        "fromDraw": false
+      },
+      {
+        "idea": "羽根つき。重りで先が下を向いて落ちる羽根の動きと風を読み、羽子板でねこと打ち合う。",
+        "ideaEn": "Hanetsuki: read how the weighted shuttlecock falls in the wind and rally with a cat.",
+        "fromDraw": false
+      }
+    ],
+    "chosen": 0
+  },
+  "structure": {
+    "goal": "score",
+    "ending": "fail",
+    "input": [
+      "drag",
+      "tap"
+    ]
+  },
+  "i18n": {
+    "en": {
+      "title": "Flip-Flap! Drop Reversi",
+      "concept": "Reversi's sandwich-and-flip as a falling-block puzzle. Dropped discs flip what they sandwich, and a row of one color vanishes. The golden floor sandwiches too, so one black on a white pillar flips it all the way down. The core is reading two drops ahead to make a row one color.",
+      "howToPlay": "Aim a column with your finger and release to drop. Tap NEXT (top right) to swap colors.",
+      "libraryDecision": "None. The squash-and-turn flip looks clean in Canvas 2D, and since the board is read from straight above, 3D depth would only hurt readability.",
+      "soundDecision": "No music, only effects: a wooden clack on landing and a flap sound that climbs a scale with each flip, so big flips feel great. No melody to distract from thinking."
+    }
+  },
+  "createdAt": "2026-12-16T15:16:49+09:00",
+  "specVersion": 12,
+  "maker": "claude",
+  "credits": [
+    {
+      "role": "main",
+      "name": "Claude Opus 5.5",
+      "vendor": "Anthropic",
+      "model": "claude-opus-5-5",
+      "via": "Claude Code"
+    }
+  ],
+  "generation": {
+    "pipeline": "Claude Code",
+    "trigger": "scheduled",
+    "startedAt": "2026-12-16T15:16:49+09:00",
+    "metricsFrom": "2026-12-16T06:16:03.629Z",
+    "transcript": "8a7c74e7-8c88-4695-9ecd-bd41744b5a59.jsonl",
+    "validationRuns": 6,
+    "finishedAt": "2026-12-16T15:33:40+09:00"
+  },
+  "autoTest": {
+    "passed": true,
+    "testedAt": "2026-12-16T15:33:28+09:00",
+    "version": 3,
+    "checks": [
+      {
+        "name": "容量が上限以内",
+        "ok": true,
+        "detail": "29.2KB / 200KB",
+        "nameEn": "Size within limit"
+      },
+      {
+        "name": "外部リソース・通信を使っていない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "No external resources or network calls"
+      },
+      {
+        "name": "共有ライブラリ以外のファイルを読み込んでいない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Loads no files except the shared library shelf"
+      },
+      {
+        "name": "alert/confirm/prompt/window.open を使っていない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "No alert/confirm/prompt/window.open"
+      },
+      {
+        "name": "Pointer Events でタッチ操作に対応している",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Touch input via Pointer Events"
+      },
+      {
+        "name": "長押しで文字選択・メニューが出ない指定がある",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Blocks text selection and menus on long press"
+      },
+      {
+        "name": "touch-action を指定している",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Sets touch-action"
+      },
+      {
+        "name": "日本語/英語で表示が切り替わる",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Display switches between Japanese and English"
+      },
+      {
+        "name": "Android: 描画されている",
+        "ok": true,
+        "detail": "canvas色数=120",
+        "nameEn": "Android: renders"
+      },
+      {
+        "name": "Android: タッチで開始・操作でき、画面が変化する",
+        "ok": true,
+        "detail": "canvas色数=130",
+        "nameEn": "Android: starts and responds to touch"
+      },
+      {
+        "name": "Android: 画面からはみ出さない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Android: no overflow"
+      },
+      {
+        "name": "iPhone: 描画されている",
+        "ok": true,
+        "detail": "canvas色数=101",
+        "nameEn": "iPhone: renders"
+      },
+      {
+        "name": "iPhone: タッチで開始・操作でき、画面が変化する",
+        "ok": true,
+        "detail": "canvas色数=113",
+        "nameEn": "iPhone: starts and responds to touch"
+      },
+      {
+        "name": "iPhone: 画面からはみ出さない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "iPhone: no overflow"
+      },
+      {
+        "name": "プレイ開始の合図（start）を送っている",
+        "ok": true,
+        "detail": "",
+        "nameEn": "Sends the play \"start\" signal"
+      },
+      {
+        "name": "JavaScript エラーが出ない",
+        "ok": true,
+        "detail": "",
+        "nameEn": "No JavaScript errors"
+      }
+    ],
+    "errors": []
+  },
+  "code": {
+    "bytes": 29946,
+    "lines": 664
+  },
+  "sound": {
+    "uses": true,
+    "idleHeard": 0,
+    "idleStarts": 0
+  },
+  "libraries": [],
+  "aiReview": {
+    "reviewer": {
+      "name": "Claude Opus 5.5",
+      "vendor": "Anthropic",
+      "model": "claude-opus-5-5"
+    },
+    "stars": 3,
+    "works": "ok",
+    "worst": "連鎖がほとんど起きず、慣れると毎手「1つ返して1列消す」の繰り返しになりやすい。盤面も一色になりがちで見た目の変化が少ない。",
+    "comment": "おさえると返る石に印、そろう列に金のわくが出るので、オセロを知っていれば説明なしで読める。白を左に重ねて柱を作り、黒1つで床まで6つパタパタ返して列を消した場面は気持ちよかった。2手先を読んで入れかえを使う判断も面白い。ただ序盤は簡単で、連鎖の驚きはまだ見られなかったので★3。",
+    "similar": [
+      {
+        "title": "リバーシ（オセロ）",
+        "url": "https://en.wikipedia.org/wiki/Reversi",
+        "similarity": "高",
+        "note": "はさんだ石を返すルールそのもの。違いは盤に落とす重力と、横一列そろえで消える点、床もはさむ点。",
+        "note_en": "The sandwich-and-flip rule itself. Differs by gravity drops, one-color rows clearing, and the floor counting as a sandwich end."
+      },
+      {
+        "title": "Othello Master（skich.app）",
+        "url": "https://skich.app/games/othello-master",
+        "similarity": "中",
+        "note": "落ちてくる石で相手の石をはさむ落ち物オセロ。こちらは列が消える条件・床ルール・色の入れかえ・せり上がりの予告が違う。",
+        "note_en": "A falling-piece Othello where drops sandwich opponent discs. Ours differs in the row-clear condition, floor rule, color swap and rising-row preview."
+      }
+    ],
+    "research": "WebSearch で「falling block puzzle reversi othello flip game」を1回検索した。",
+    "i18n": {
+      "en": {
+        "worst": "Chains almost never happen, so once used to it, play tends to become 'flip one, clear one row' every turn. The board often turns one color and looks samey.",
+        "comment": "Holding marks the discs that will flip and frames rows that will complete, so anyone who knows Reversi can read it without instructions. Stacking whites into a pillar and flipping six down to the floor with one black felt great, and planning two drops ahead with the swap is fun. But the start is easy and I never saw a surprising chain, so 3 stars.",
+        "research": "One WebSearch for 'falling block puzzle reversi othello flip game'."
+      }
+    },
+    "method": "スマホ縦画面で 11 手プレイ（時間を止めて1手ずつ操作）",
+    "methodEn": "Played 11 moves on a portrait phone screen (time frozen between moves)",
+    "playLog": [
+      {
+        "step": 1,
+        "action": "tap(0.50,0.50) 120ms → wait 400ms → tap(0.44,0.50) 250ms",
+        "note": "開始。3列目をおさえると、返る白に金の印が出る",
+        "noteEn": "Start. Holding column 3 marks the whites that will flip in gold",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 2,
+        "action": "wait 330ms",
+        "note": "黒が落ちて白3つがパタパタ返る途中",
+        "noteEn": "Black lands; three whites mid-flip",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 3,
+        "action": "wait 250ms",
+        "note": "白が細くなって裏返っていく",
+        "noteEn": "Whites narrow as they turn over",
+        "image": "ai-play/step-03.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 4,
+        "action": "wait 1200ms",
+        "note": "3つとも黒に。次も黒",
+        "noteEn": "All three now black. Next is black too",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 5,
+        "action": "tap(0.90,0.12) 120ms → wait 200ms → tap(0.19,0.50) 300ms",
+        "note": "つぎの黒と入れかえ、左はしをおさえる。金のわくで3段目がそろうと分かる",
+        "noteEn": "Swap to black and hold the left column; the gold frame says row 3 will complete",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 6,
+        "action": "wait 900ms",
+        "note": "3段目が黒一色になって光って消える",
+        "noteEn": "Row 3 turns all black, glows and vanishes",
+        "image": "ai-play/step-06.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 7,
+        "action": "wait 1200ms → tap(0.56,0.50) 120ms → wait 3000ms",
+        "note": "黒を4列目へ。1つ返して2段目も消えた",
+        "noteEn": "Black to column 4: one flip clears row 2 too",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 8,
+        "action": "tap(0.19,0.50) 120ms → wait 1600ms → tap(0.19,0.50) 120ms → wait 1600ms → tap(0.19,0.50) 120ms → wait 1600ms → tap(0.19,0.50) 120ms → wait 1600ms → tap(0.19,0.50) 120ms → wait 1600ms",
+        "note": "終わりの画面を確かめるため、左はしに積み上げる",
+        "noteEn": "Stacking the left column to check the end screen",
+        "image": "ai-play/step-08.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 9,
+        "action": "tap(0.19,0.50) 120ms → wait 2500ms",
+        "note": "白で左はしの黒8つを床まで全部返した。床下の段がせり上がった",
+        "noteEn": "White flipped all eight blacks down to the floor; the row below rose up",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      },
+      {
+        "step": 10,
+        "action": "tap(0.19,0.50) 120ms → wait 1200ms",
+        "note": "満杯の列には×が出る。それでも落としてあふれさせた",
+        "noteEn": "A full column shows an X. Dropped there anyway to overflow",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "save",
+            "data": {
+              "best": 215
+            }
+          },
+          {
+            "agf": "end",
+            "score": 215
+          }
+        ]
+      },
+      {
+        "step": 11,
+        "action": "tap(0.50,0.50) 120ms → wait 600ms",
+        "note": "タップですぐもう一度遊べる",
+        "noteEn": "One tap starts again right away",
+        "image": "ai-play/step-11.webp",
+        "signals": [
+          {
+            "agf": "load"
+          },
+          {
+            "agf": "loaded",
+            "data": null
+          },
+          {
+            "agf": "start"
+          },
+          {
+            "agf": "save",
+            "data": {
+              "best": 215
+            }
+          },
+          {
+            "agf": "end",
+            "score": 215
+          },
+          {
+            "agf": "start"
+          }
+        ]
+      }
+    ],
+    "reviewedAt": "2026-12-16T15:33:40+09:00"
+  },
+  "publishedAt": "2026-12-16T15:33:40+09:00",
+  "metrics": {
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "thinkingTokens": 19248,
+    "outputTokens": 44040,
+    "contextTokens": 17739886,
+    "turns": 94,
+    "toolCalls": 100,
+    "webSearches": 0,
+    "minutes": 17.6,
+    "from": "2026-12-16T06:16:03.629Z",
+    "to": "2026-12-16T06:33:40.496Z",
+    "method": "Claude Code のセッション記録から集計（企画開始〜自己採点完了）",
+    "methodEn": "Summed from the Claude Code session log (from planning to finishing the self-review)",
+    "recordedAt": "2026-12-16T15:33:40+09:00",
+    "validationRuns": 6,
+    "codeKB": 29.2
+  }
+}
