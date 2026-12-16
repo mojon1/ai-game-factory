@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><style>
+html,body,canvas,*{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;background:#123936}canvas{display:block;width:100vw;height:100vh;height:100dvh}
+</style></head><body><canvas aria-label="Postmark detective"></canvas><script>
+for(const t of ['contextmenu','selectstart','gesturestart'])addEventListener(t,e=>e.preventDefault(),{passive:false});
+const C=document.querySelector('canvas'),g=C.getContext('2d');
+const lang=new URLSearchParams(location.search).get('lang')||(/^ja/i.test(navigator.language)?'ja':'en');
+const words={
+ja:{title:'消印のあとさき',sub:'郵便経路調査室',intro:['重なった消印の手がかりから','手紙が通った順番を復元しよう。'],start:'タップで調査開始',case:'調査',solved:'解決',route:'通過順',clues:'消印の証言',choose:'局を順にタップ',check:'経路を照合',undo:'一つ戻す',before:'は先',adj:'の直後',of:'の次は',after:'',hint:'通過順をタップするとそこから戻せる',wrong:'証言と食い違う箇所がある',good:'経路を復元！',next:'次の手紙',end:'全経路を復元',again:'タップでもう一度',tries:'照合ミス',prior:'より前',immediate:'のすぐ次',reset:'選択を解除'},
+en:{title:'Postmark Trails',sub:'Postal Route Office',intro:['Read the overlapping postmarks.','Rebuild the letter’s route.'],start:'Tap to investigate',case:'Case',solved:'Solved',route:'Route',clues:'Postmark clues',choose:'Tap offices in order',check:'Check route',undo:'Undo',before:'before',adj:'immediately after',of:'',after:'',hint:'Tap a route slot to remove it and later stops',wrong:'A clue conflicts with this route',good:'Route restored!',next:'Next letter',end:'All routes restored',again:'Tap to play again',tries:'Checks missed',prior:'before',immediate:'right after',reset:'Clear'}};
+const w=words[lang==='ja'?'ja':'en'];
+const names=lang==='ja'?['北町','港町','森町','丘町','浜町','谷町','橋町','花町']:['North','Harbor','Grove','Hill','Beach','Vale','Bridge','Bloom'];
+const ink='#173b38',paper='#f5e8c9',gold='#e8b964',red='#ac4936',mint='#9dc7ad',dark='#123936';
+const signal=(type,data={})=>{try{parent.postMessage({agf:type,...data},'*')}catch(e){}};
+let W=360,H=640,scale=1,ox=0,oy=0,dpr=1,mode='title',round=0,miss=0,selected=[],off=[],solution=[],clues=[],feedback='',bad=-1,stamp=0,ready=0,clock=0,ctx;
+function size(){const r=C.getBoundingClientRect();dpr=Math.min(devicePixelRatio||1,2.5);C.width=Math.max(1,Math.round(r.width*dpr));C.height=Math.max(1,Math.round(r.height*dpr));scale=Math.min(C.width/360,C.height/640)||1;ox=(C.width-360*scale)/2;oy=(C.height-640*scale)/2}
+addEventListener('resize',size);size();
+function sound(freq){try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;if(!ctx)ctx=new A();if(ctx.state==='suspended')ctx.resume();const o=ctx.createOscillator(),v=ctx.createGain(),t=ctx.currentTime;o.type='sine';o.frequency.value=freq;v.gain.setValueAtTime(.035,t);v.gain.exponentialRampToValueAtTime(.001,t+.12);o.connect(v);v.connect(ctx.destination);o.start(t);o.stop(t+.13)}catch(e){}}
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function permutations(a){return a.length?a.flatMap((v,i)=>permutations(a.filter((_,j)=>i!==j)).map(b=>[v,...b])):[[]]}
+const perms=permutations([0,1,2,3]);
+function fits(p,c){const a=p.indexOf(c.a),b=p.indexOf(c.b);return c.kind==='after'?a===b+1:c.kind==='gap'?a===b+2:a<b}
+function setup(){off=shuffle(names).slice(0,4);solution=shuffle([0,1,2,3]);let pool=[];
+for(let i=0;i<4;i++)for(let j=i+1;j<4;j++)pool.push({a:solution[i],b:solution[j],kind:'before'});
+for(let i=1;i<4;i++)pool.push({a:solution[i],b:solution[i-1],kind:'after'});
+for(let i=2;i<4;i++)pool.push({a:solution[i],b:solution[i-2],kind:'gap'});
+pool=shuffle(pool);clues=[];
+let sets=[];
+function collect(start,list){if(list.length===3){if(new Set(list.map(c=>c.kind)).size>1&&perms.filter(p=>list.every(c=>fits(p,c))).length===1&&list.every((_,i)=>perms.filter(p=>list.every((c,j)=>i===j||fits(p,c))).length>1))sets.push(list.slice());return}for(let i=start;i<pool.length;i++)collect(i+1,[...list,pool[i]])}
+collect(0,[]);let choices=sets.filter(s=>round<2?!s.some(c=>c.kind==='gap'):s.some(c=>c.kind==='gap'));if(!choices.length)choices=sets;
+clues=shuffle(choices.length?choices[Math.floor(Math.random()*choices.length)]:pool.filter(c=>c.kind==='after'));
+selected=[];feedback='';bad=-1;stamp=clock;}
+function start(){round=0;miss=0;mode='play';setup();signal('start');sound(520)}
+function rect(x,y,a,b,col,r=10){g.fillStyle=col;g.beginPath();g.roundRect(x,y,a,b,r);g.fill()}
+function line(x,y,a,b,col,width=1){g.strokeStyle=col;g.lineWidth=width;g.beginPath();g.moveTo(x,y);g.lineTo(a,b);g.stroke()}
+function txt(s,x,y,n,col,align='left',weight=600,max=330){g.fillStyle=col;g.font=weight+' '+n+'px system-ui,-apple-system,"Hiragino Sans",sans-serif';g.textAlign=align;g.textBaseline='middle';g.fillText(s,x,y,max)}
+function seal(x,y,r,col,number){g.save();g.translate(x,y);g.strokeStyle=col;g.lineWidth=2;g.beginPath();g.arc(0,0,r,0,Math.PI*2);g.stroke();g.beginPath();g.arc(0,0,r-4,0,Math.PI*2);g.stroke();for(let i=0;i<16;i++){let a=i*Math.PI/8;line(Math.cos(a)*(r-3),Math.sin(a)*(r-3),Math.cos(a)*r,Math.sin(a)*r,col)}if(number!=null)txt(String(number),0,1,r*.86,col,'center',800);g.restore()}
+function clueText(c){if(c.kind==='gap')return lang==='ja'?off[c.a]+' は '+off[c.b]+' の 2つ後':off[c.a]+' · two stops after · '+off[c.b];return lang==='ja'?(c.kind==='after'?off[c.a]+' は '+off[c.b]+' の直後':off[c.a]+' は '+off[c.b]+' より前'):(c.kind==='after'?off[c.a]+' · right after · '+off[c.b]:off[c.a]+' · before · '+off[c.b])}
+function bg(){rect(0,0,360,640,dark,0);for(let y=9;y<640;y+=18)for(let x=(y%36?9:0);x<360;x+=18){g.fillStyle='#24504a';g.fillRect(x,y,1.5,1.5)}}
+function envelope(){g.save();g.translate(180,280);g.rotate(-.09);rect(-128,-78,256,156,'#0c2725',12);rect(-128,-84,256,156,paper,12);line(-124,-73,0,10,'#bd9f73',2);line(0,10,124,-73,'#bd9f73',2);line(-121,60,-33,-7,'#bd9f73',2);line(121,60,33,-7,'#bd9f73',2);rect(67,-69,43,51,red,3);seal(88,-42,14,paper,2);g.restore();seal(103,344,25,gold,1)}
+function title(){txt(w.sub,180,49,15,gold,'center',700);line(34,70,326,70,'#41665b');txt(w.title,180,119,34,paper,'center',850,334);envelope();w.intro.forEach((s,i)=>txt(s,180,421+i*28,17,paper,'center'));rect(35,526,290,61,gold,15);txt(w.start,180,557,19,ink,'center',800);txt('✦   POST / 04   ✦',180,611,13,mint,'center')}
+function board(){txt(w.case+' '+String(round+1).padStart(2,'0')+' / 04',20,28,18,paper,'left',800);txt(w.solved+' '+round,340,28,15,gold,'right');
+rect(14,52,332,101,paper,12);txt(w.route,27,69,14,ink,'left',800);
+for(let i=0;i<4;i++){const x=25+i*80;rect(x,88,70,48,selected[i]==null?'#d8c9a6':'#d3e0c0',8);if(selected[i]==null)txt('· '+(i+1),x+35,112,17,'#726a53','center');else txt(off[selected[i]],x+35,112,17,ink,'center',800,65)}
+rect(14,164,332,200,'#205149',12);txt(w.clues,28,184,17,gold,'left',800);
+clues.forEach((c,i)=>{let y=214+i*32;rect(26,y-13,308,27,bad===i?'#864536':'#2c6055',6);txt(String(i+1).padStart(2,'0'),37,y,13,gold);txt(clueText(c),66,y,15,paper,'left',650,258)});
+txt(w.choose,20,388,16,paper,'left',750);
+for(let i=0;i<4;i++){const x=18+(i%2)*167,y=407+Math.floor(i/2)*64;const used=selected.includes(i);rect(x,y,157,55,used?'#38665b':paper,10);seal(x+24,y+27,14,used?mint:red,i+1);txt(off[i],x+48,y+28,19,used?mint:ink,'left',750,103)}
+rect(18,542,112,48,'#315c52',10);txt(w.undo,74,567,16,paper,'center');rect(140,542,202,48,selected.length===4?gold:'#315c52',10);txt(w.check,241,567,17,selected.length===4?ink:mint,'center',800);
+txt(feedback==='wrong'?w.wrong+' · '+String(bad+1).padStart(2,'0'):w.hint,180,615,14,feedback==='wrong'?'#ffc3a0':mint,'center',600,340);
+if(mode==='result'){rect(27,210,306,184,ink,18);seal(180,250,23,gold,round+1);txt(w.good,180,298,23,paper,'center',800);rect(85,326,190,45,gold,10);txt(w.next,180,349,17,ink,'center',800)}}
+function end(){seal(180,204,56,gold,4);txt(w.end,180,306,27,paper,'center',800);txt(w.tries+'  '+miss,180,358,18,mint,'center');rect(32,506,296,62,gold,14);txt(w.again,180,537,18,ink,'center',800)}
+function frame(t){clock=t;g.setTransform(1,0,0,1,0,0);g.fillStyle=dark;g.fillRect(0,0,C.width,C.height);g.setTransform(scale,0,0,scale,ox,oy);g.save();g.beginPath();g.rect(0,0,360,640);g.clip();bg();if(mode==='title')title();else if(mode==='end')end();else board();g.restore();requestAnimationFrame(frame)}
+C.addEventListener('pointerdown',e=>{e.preventDefault();const r=C.getBoundingClientRect(),x=((e.clientX-r.left)*dpr-ox)/scale,y=((e.clientY-r.top)*dpr-oy)/scale;
+if(mode==='title'){start();return}if(mode==='end'){if(clock>=ready)start();return}if(mode==='result'){if(clock>=ready){round++;if(round===4){mode='end';ready=clock+700;signal('end',{score:Math.max(0,400-miss*25)})}else{mode='play';setup()}sound(640)}return}
+if(y>=88&&y<=136&&x>=25&&x<335){const i=Math.floor((x-25)/80);if(i<selected.length){selected.splice(i);feedback='';bad=-1;sound(340)}return}
+if(y>=407&&y<535){const row=Math.floor((y-407)/64),col=x<180?0:1,i=row*2+col;if(i<4&&!selected.includes(i)){selected.push(i);feedback='';bad=-1;sound(420+i*70)}}
+else if(y>=542&&y<593){if(x<134){selected.pop();feedback='';bad=-1;sound(340)}else if(selected.length===4){bad=clues.findIndex(c=>!fits(selected,c));if(bad<0){mode='result';ready=clock+600;sound(780)}else{miss++;feedback='wrong';sound(230)}}}
+});
+requestAnimationFrame(frame);
+</script></body></html>
