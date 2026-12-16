@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>つるっ！流しそうめん</title>
+<style>
+html, body, canvas, * { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+html, body { overscroll-behavior: none; margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #cfe9d8; }
+canvas { display: block; width: 100vw; height: 100dvh; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+'use strict';
+for (const t of ['contextmenu', 'selectstart', 'gesturestart']) addEventListener(t, (e) => e.preventDefault(), { passive: false });
+const LANG = new URLSearchParams(location.search).get('lang') || (/^ja/i.test(navigator.language) ? 'ja' : 'en');
+const T = {
+  ja: {
+    title: 'つるっ！流しそうめん',
+    how1: '長押しで はしを入れる。はなすと ひと口で食べる。',
+    how2: '100gまでなら 多いほど高得点。こえると ぼとっ！',
+    how3: '95〜100gは ぎりぎり×3、100gぴったりは ×5',
+    tap: 'タップでスタート',
+    hint: '長押しで はしを入れ、はなして食べる',
+    score: 'とくてん', best: 'ベスト', left: 'のこり',
+    bunch: '束',
+    perfect: 'ぴったり！', close: 'ぎりぎり！', big: '大もり', small: 'ちょっと',
+    drop: 'ぼとっ…', over: 'ごちそうさま！', eaten: '食べた量', newBest: 'ベスト更新！',
+    again: 'タップでもう一度', combo: 'れんぞく', tomato: 'トマト', perfects: 'ぴったり',
+    times: '回', pink: 'いろ麺×2',
+  },
+  en: {
+    title: 'Slurp! Nagashi Somen',
+    how1: 'Hold to dip your chopsticks. Release to eat a bite.',
+    how2: 'Up to 100g: the more, the better. Over? Splat!',
+    how3: '95–100g is Close ×3, exactly 100g is Perfect ×5',
+    tap: 'Tap to start',
+    hint: 'Hold to dip, release to eat',
+    score: 'SCORE', best: 'BEST', left: 'LEFT',
+    bunch: '',
+    perfect: 'PERFECT!', close: 'CLOSE!', big: 'Big bite', small: 'Small',
+    drop: 'Splat…', over: 'Thanks for the meal!', eaten: 'Eaten', newBest: 'New best!',
+    again: 'Tap to play again', combo: 'combo', tomato: 'Tomato', perfects: 'Perfect',
+    times: '×', pink: 'Pink ×2',
+  }
+}[LANG === 'ja' ? 'ja' : 'en'];
+
+const signal = (type, data = {}) => { try { parent.postMessage({ agf: type, ...data }, '*'); } catch (e) {} };
+
+// ---------- save ----------
+let best = 0;
+addEventListener('message', (e) => { if (e.data && e.data.agf === 'loaded' && e.data.data) { best = e.data.data.best || 0; } });
+try { parent.postMessage({ agf: 'load' }, '*'); } catch (e) {}
+const saveBest = () => { try { parent.postMessage({ agf: 'save', data: { best } }, '*'); } catch (e) {} };
+
+// ---------- canvas ----------
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+let W = 360, H = 640, DPR = 1;
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = Math.max(1, cv.clientWidth || innerWidth || 360);
+  H = Math.max(1, cv.clientHeight || innerHeight || 640);
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+addEventListener('resize', resize);
+resize();
+const FONT = 'system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif';
+const font = (px, w = 700) => `${w} ${px}px ${FONT}`;
+
+// ---------- trough geometry (s: 0 = far/top, 1 = near/bottom) ----------
+const SC = 0.78;           // catch line
+const GPS = 250;           // grams per s-unit of noodle
+const CAP = 100;
+const g = (s) => Math.sign(s) * Math.pow(Math.abs(s), 1.55);
+const yTop = () => H * 0.13, yBot = () => H * 1.04;
+const sy = (s) => yTop() + (yBot() - yTop()) * g(s);
+const sw = (s) => { const near = Math.min(W * 0.46, H * 0.3); const far = near * 0.18; return far + (near - far) * g(Math.max(0, s)); };
+const sx = (s) => W * 0.5 + Math.sin(s * 3.2 + 0.6) * W * 0.07 * (1 - g(Math.max(0, s)) * 0.8);
+
+// ---------- audio ----------
+let AC = null, master = null, waterGain = null;
+function initAudio() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    master = AC.createGain(); master.gain.value = 0.7; master.connect(AC.destination);
+    // water ambience
+    const len = AC.sampleRate * 2, buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
+    let last = 0; for (let i = 0; i < len; i++) { last = last * 0.97 + (Math.random() * 2 - 1) * 0.03; d[i] = last * 6; }
+    const src = AC.createBufferSource(); src.buffer = buf; src.loop = true;
+    const bp = AC.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 700; bp.Q.value = 0.6;
+    waterGain = AC.createGain(); waterGain.gain.value = 0.10;
+    src.connect(bp); bp.connect(waterGain); waterGain.connect(master); src.start();
+    noiseBuf = AC.createBuffer(1, AC.sampleRate, AC.sampleRate);
+    const nd = noiseBuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+  } catch (e) { AC = null; }
+}
+let noiseBuf = null;
+function noise(dur, f0, f1, q, vol, type = 'bandpass', delay = 0) {
+  if (!AC || !noiseBuf) return;
+  try {
+    const t = AC.currentTime + delay;
+    const s = AC.createBufferSource(); s.buffer = noiseBuf;
+    const f = AC.createBiquadFilter(); f.type = type; f.Q.value = q;
+    f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const gn = AC.createGain(); gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(vol, t + 0.015); gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(gn); gn.connect(master); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05);
+  } catch (e) {}
+}
+function tone(freq, dur, vol, type = 'sine', delay = 0, f1 = 0) {
+  if (!AC) return;
+  try {
+    const t = AC.currentTime + delay;
+    const o = AC.createOscillator(); o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const gn = AC.createGain(); gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(vol, t + 0.008); gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(gn); gn.connect(master); o.start(t); o.stop(t + dur + 0.05);
+  } catch (e) {}
+}
+const sfx = {
+  dip() { noise(0.18, 2500, 900, 1.2, 0.25); },
+  lift() { noise(0.12, 1200, 2600, 1.5, 0.12); },
+  tick(gr) { tone(300 + gr * 9, 0.07, 0.07, 'triangle'); },
+  slurp(n) {
+    for (let i = 0; i < n; i++) noise(0.11, 500 + i * 120, 1800 + i * 150, 3, 0.22, 'bandpass', i * 0.09);
+  },
+  drop() { tone(140, 0.25, 0.3, 'sine', 0, 60); noise(0.35, 1800, 500, 0.8, 0.3); },
+  chime(k) {
+    const base = [1568, 1760, 2093][k % 3];
+    tone(base, 1.4, 0.09, 'sine'); tone(base * 2.76, 0.9, 0.035, 'sine'); tone(base * 1.5, 1.1, 0.05, 'sine', 0.12);
+  },
+  bonk() { tone(520, 0.12, 0.12, 'square', 0, 300); },
+};
+
+// ---------- state ----------
+let state = 'title';
+let tState = 0, overAt = 0;
+let bundles = [];  // {head, tail, grams-per-s, pink, id, free}
+let items = [];    // tomatoes {s}
+let speed = 0.2;
+let spawnLeft = 0, nextGap = 0, spawnTotal = 40;
+let dipped = false, caught = 0, caughtPink = 0, caughtTomato = 0, caughtParts = 0;
+let lockUntil = 0, eatAnim = null, dropAnim = null;
+let score = 0, eatenG = 0, combo = 0, perfects = 0, bestCombo = 0;
+let floaters = [];
+let lastTick = 0;
+let hintUntil = 0;
+let now = 0;
+let pointers = new Set();
+let bid = 0;
+let demo = true;
+let shake = 0;
+
+function resetGame(isDemo) {
+  bundles = []; items = []; floaters = [];
+  demo = isDemo;
+  speed = 0.2;
+  spawnTotal = 40; spawnLeft = isDemo ? 1e9 : spawnTotal; nextGap = 0.02;
+  dipped = false; caught = 0; caughtPink = 0; caughtTomato = 0; caughtParts = 0;
+  lockUntil = 0; eatAnim = null; dropAnim = null;
+  score = 0; eatenG = 0; combo = 0; perfects = 0; bestCombo = 0;
+  lastTick = 0;
+  // prefill a few upstream bundles so play starts quickly
+  let s = isDemo ? 0.5 : 0.66;
+  for (let i = 0; i < 3; i++) { const b = makeBundle(s); bundles.push(b); s = b.tail - 0.12; }
+  nextGap = s;
+}
+function progress() { return demo ? 0.3 : 1 - spawnLeft / spawnTotal; }
+function makeBundle(headS) {
+  const p = progress();
+  const opts = p < 0.3 ? [15, 20, 25, 30, 35, 40] : [15, 20, 25, 30, 35, 40, 45, 50];
+  const grams = opts[(Math.random() * opts.length) | 0];
+  const len = grams / GPS;
+  const pink = !demo && p > 0.15 && Math.random() < 0.14;
+  if (!demo) spawnLeft--;
+  return { head: headS, tail: headS - len, pink, id: bid++, free: false, seed: Math.random() * 100 };
+}
+function spawnUpdate() {
+  // nextGap: the s position where next bundle's head appears (track upstream-most tail)
+  let minTail = 2;
+  for (const b of bundles) if (!b.free && b.tail < minTail) minTail = b.tail;
+  for (const it of items) if (it.s < minTail) minTail = it.s;
+  if (spawnLeft <= 0) return;
+  if (minTail > -0.02) {
+    const p = progress();
+    const gap = (0.06 + Math.random() * 0.2) * (1 - p * 0.45);
+    if (!demo && p > 0.1 && Math.random() < 0.16) {
+      items.push({ s: minTail - gap * 0.6, id: bid++, free: false });
+    } else {
+      const b = makeBundle(minTail - gap);
+      bundles.push(b);
+    }
+  }
+}
+
+function startGame() {
+  resetGame(false);
+  pointers.clear();
+  state = 'play'; tState = now;
+  hintUntil = now + 4000;
+  signal('start');
+}
+function endGame() {
+  state = 'over'; overAt = now;
+  const nb = score > best;
+  if (nb) { best = score; saveBest(); }
+  endNewBest = nb;
+  signal('end', { score });
+}
+let endNewBest = false;
+
+// ---------- input ----------
+cv.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  initAudio();
+  pointers.add(e.pointerId);
+  try { cv.setPointerCapture(e.pointerId); } catch (er) {}
+  if (state === 'title') { startGame(); return; }
+  if (state === 'over') { if (now - overAt > 700) startGame(); return; }
+  if (state === 'play') tryDip();
+}, { passive: false });
+const up = (e) => {
+  pointers.delete(e.pointerId);
+  if (pointers.size === 0 && state === 'play' && dipped) lift();
+};
+cv.addEventListener('pointerup', up);
+cv.addEventListener('pointercancel', up);
+
+function tryDip() {
+  if (dipped || now < lockUntil) return;
+  dipped = true;
+  caught = 0; caughtPink = 0; caughtTomato = 0; caughtParts = 0;
+  sfx.dip();
+  lastTick = 0;
+  // split bundles that straddle the catch line: the part below keeps flowing
+  const add = [];
+  for (const b of bundles) {
+    if (!b.free && b.tail < SC && b.head > SC) {
+      add.push({ head: b.head, tail: SC, pink: b.pink, id: bid++, free: true, seed: b.seed });
+      b.head = SC;
+    }
+  }
+  bundles.push(...add);
+  splashes.push({ t: now, s: SC });
+}
+function lift() {
+  dipped = false;
+  if (caught <= 0.01 && caughtTomato === 0) { sfx.lift(); return; }
+  const gr = Math.round(caught + caughtTomato * TOMATO_G);
+  let mult = 1, label = T.small, col = '#fff';
+  if (gr >= 100) { mult = 5; label = T.perfect; col = '#ffd23f'; }
+  else if (gr >= 95) { mult = 3; label = T.close; col = '#ffb347'; }
+  else if (gr >= 80) { mult = 2; label = T.big; col = '#bff0a0'; }
+  const base = Math.round(caught + caughtPink) + caughtTomato * 30;
+  const caughtPinkAtLift = caughtPink;
+  let pts = base * mult;
+  if (mult >= 2) { combo++; pts += (combo - 1) * 20; } else combo = 0;
+  bestCombo = Math.max(bestCombo, combo);
+  if (mult === 5) perfects++;
+  score += pts; eatenG += gr;
+  const tip = tipPos();
+  eatAnim = { t: now, g: caught + caughtTomato * TOMATO_G, tom: caughtTomato, pink: caughtPink > 0, x: tip.x, y: tip.y };
+  lockUntil = now + 380;
+  sfx.slurp(Math.min(6, 2 + Math.round(gr / 25)));
+  if (mult >= 3) { sfx.chime(mult === 5 ? 2 : 1); if (mult === 5) setTimeout(() => sfx.chime(0), 150); }
+  floaters.push({ t: now, x: tip.x, y: tip.y - 40, text: `${label}  ${gr}g`, sub: caughtPinkAtLift > 0 ? `+${pts}  (${T.pink})` : `+${pts}`, col, big: mult >= 3 });
+  if (combo >= 2) floaters.push({ t: now + 120, x: tip.x, y: tip.y - 90, text: `${combo} ${T.combo}`, col: '#fff', small: true });
+  if (mult >= 3) shake = mult === 5 ? 9 : 5;
+  caught = 0; caughtPink = 0; caughtTomato = 0; caughtParts = 0;
+}
+function dropAll() {
+  dipped = false;
+  sfx.drop();
+  const tip = tipPos();
+  // spilled noodles flow downstream as a free fragment
+  const len = Math.max(0.03, caught / GPS);
+  bundles.push({ head: SC + 0.02 + len, tail: SC + 0.02, pink: caughtPink > 0, id: bid++, free: true, seed: Math.random() * 99, spill: true });
+  dropAnim = { t: now, x: tip.x, y: tip.y };
+  floaters.push({ t: now, x: tip.x, y: tip.y - 40, text: T.drop, sub: `${Math.round(caught + caughtTomato * TOMATO_G)}g > 100g`, col: '#ff8b7a', big: true });
+  combo = 0;
+  caught = 0; caughtPink = 0; caughtTomato = 0; caughtParts = 0;
+  lockUntil = now + 800;
+  shake = 7;
+}
+const TOMATO_G = 10;
+
+let splashes = [];
+let drops = [];
+let tickPop = 0;
+
+// ---------- update ----------
+function update(dt) {
+  const p = progress();
+  if (!demo) speed = 0.24 + 0.2 * p; else speed = 0.22;
+  const d = speed * dt;
+  let gained = 0;
+  for (const b of bundles) {
+    const nh = b.head + d, nt = b.tail + d;
+    if (dipped && !b.free && b.tail < SC) {
+      const portion = Math.max(0, nh - Math.max(SC, nt));
+      if (portion > 0) {
+        const gr = portion * GPS;
+        caught += gr; gained += gr;
+        if (b.pink) caughtPink += gr;
+      }
+      b.head = Math.min(nh, SC); b.tail = nt;
+      if (b.tail >= SC) b.dead = true;
+    } else {
+      b.head = nh; b.tail = nt;
+      if (b.tail >= SC) b.free = true;
+      if (b.tail > 1.15) b.dead = true;
+    }
+  }
+  bundles = bundles.filter((b) => !b.dead);
+  for (const it of items) {
+    const ns = it.s + d;
+    if (dipped && !it.free && it.s < SC && ns >= SC) { it.dead = true; caughtTomato++; gained += TOMATO_G; tone(880, 0.1, 0.1, 'triangle'); }
+    else { it.s = ns; if (it.s >= SC) it.free = true; if (it.s > 1.15) it.dead = true; }
+  }
+  items = items.filter((i) => !i.dead);
+  if (dipped && gained > 0) {
+    const total = caught + caughtTomato * TOMATO_G;
+    const step = Math.floor(total / 5);
+    if (step !== lastTick) { lastTick = step; sfx.tick(total); tickPop = now; }
+    if (Math.random() < 0.7) { const tp = tipPos(); drops.push({ x: tp.x - 4 + (Math.random() - 0.5) * 16, y: tp.y + 2, vx: (Math.random() - 0.5) * 120, vy: -80 - Math.random() * 140, t: now }); }
+    if (total > CAP + 0.5) dropAll();
+  }
+  // finger still down after the eat/drop lock: dip automatically
+  if (state === 'play' && pointers.size > 0 && !dipped && now >= lockUntil) tryDip();
+  spawnUpdate();
+  if (!demo && state === 'play' && spawnLeft <= 0) {
+    const upstream = bundles.some((b) => !b.free && b.tail < SC) || items.some((i) => !i.free);
+    if (!upstream) {
+      if (dipped) lift();
+      if (!endTimer) endTimer = now + 900;
+      if (now > endTimer) { endTimer = 0; endGame(); }
+    }
+  }
+  if (shake > 0) shake = Math.max(0, shake - dt * 30);
+  splashes = splashes.filter((s) => now - s.t < 700);
+  for (const d of drops) { d.x += d.vx * dt; d.y += d.vy * dt; d.vy += 600 * dt; }
+  drops = drops.filter((d) => now - d.t < 500);
+  floaters = floaters.filter((f) => now - f.t < 1300);
+  if (waterGain && AC) waterGain.gain.setTargetAtTime(state === 'play' ? 0.07 + speed * 0.15 : 0.06, AC.currentTime, 0.3);
+}
+let endTimer = 0;
+
+// ---------- drawing ----------
+function tipPos() {
+  const x = sx(SC) + sw(SC) * 0.05, y = sy(SC);
+  return { x, y };
+}
+function drawBackground(t) {
+  const gr = ctx.createLinearGradient(0, 0, 0, H);
+  gr.addColorStop(0, '#9fd4f0'); gr.addColorStop(0.16, '#d6f0f7'); gr.addColorStop(0.2, '#7cbf73'); gr.addColorStop(1, '#3f8f4f');
+  ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+  // far hills
+  ctx.fillStyle = '#5fa868';
+  ctx.beginPath(); ctx.moveTo(0, H * 0.2);
+  for (let x = 0; x <= W; x += 20) ctx.lineTo(x, H * 0.17 + Math.sin(x * 0.02 + 1) * H * 0.015);
+  ctx.lineTo(W, H * 0.24); ctx.lineTo(0, H * 0.24); ctx.fill();
+  // grass tufts
+  ctx.strokeStyle = 'rgba(30,90,40,0.35)'; ctx.lineWidth = 1.5;
+  for (let i = 0; i < 40; i++) {
+    const x = (i * 97.3) % W, yy = H * 0.25 + ((i * 53.1) % (H * 0.75));
+    const sz = 4 + (yy / H) * 10;
+    ctx.beginPath(); ctx.moveTo(x, yy); ctx.lineTo(x - sz * 0.4, yy - sz); ctx.moveTo(x, yy); ctx.lineTo(x + sz * 0.3, yy - sz * 1.1); ctx.stroke();
+  }
+}
+function troughPath(inner) {
+  const k = inner ? 0.78 : 1;
+  ctx.beginPath();
+  const N = 30;
+  for (let i = 0; i <= N; i++) { const s = -0.05 + (1.1 * i) / N; const x = sx(s) - sw(s) * 0.5 * k; if (i === 0) ctx.moveTo(x, sy(s)); else ctx.lineTo(x, sy(s)); }
+  for (let i = N; i >= 0; i--) { const s = -0.05 + (1.1 * i) / N; ctx.lineTo(sx(s) + sw(s) * 0.5 * k, sy(s)); }
+  ctx.closePath();
+}
+function drawTrough(t) {
+  // supports
+  for (const s of [0.18, 0.45, 0.92]) {
+    const x = sx(s), y = sy(s), w = sw(s);
+    ctx.strokeStyle = '#8a6a3f'; ctx.lineWidth = Math.max(2, w * 0.06);
+    ctx.beginPath(); ctx.moveTo(x - w * 0.55, y - w * 0.05); ctx.lineTo(x + w * 0.35, y + w * 0.75); ctx.moveTo(x + w * 0.55, y - w * 0.05); ctx.lineTo(x - w * 0.35, y + w * 0.75); ctx.stroke();
+  }
+  // shadow
+  ctx.save(); ctx.translate(6, 8); troughPath(false); ctx.fillStyle = 'rgba(0,40,0,0.18)'; ctx.fill(); ctx.restore();
+  // outer bamboo
+  troughPath(false); ctx.fillStyle = '#5f9e3a'; ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = '#3e7424'; ctx.stroke();
+  // inner
+  troughPath(true); ctx.fillStyle = '#c8df9a'; ctx.fill();
+  // water
+  ctx.save(); troughPath(true); ctx.clip();
+  const wg = ctx.createLinearGradient(0, yTop(), 0, H);
+  wg.addColorStop(0, 'rgba(150,210,235,0.55)'); wg.addColorStop(1, 'rgba(120,200,235,0.7)');
+  ctx.fillStyle = wg; ctx.fillRect(0, 0, W, H);
+  // streaks
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineCap = 'round';
+  for (let i = 0; i < 26; i++) {
+    const s = ((i * 0.0731 + t * speed * 1.05) % 1.15) - 0.05;
+    const off = (((i * 0.618) % 1) - 0.5) * 0.6;
+    const x = sx(s) + off * sw(s), y = sy(s);
+    const l = (sy(s + 0.035) - y);
+    ctx.lineWidth = Math.max(1, sw(s) * 0.012);
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(sx(s + 0.035) + off * sw(s + 0.035), y + l); ctx.stroke();
+  }
+  ctx.restore();
+  // bamboo node rings
+  for (const s of [0.08, 0.3, 0.6, 0.98]) {
+    const x = sx(s), y = sy(s), w = sw(s);
+    ctx.strokeStyle = '#3e7424'; ctx.lineWidth = Math.max(2, w * 0.045);
+    ctx.beginPath(); ctx.moveTo(x - w * 0.5, y); ctx.quadraticCurveTo(x, y + w * 0.08, x + w * 0.5, y); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,230,0.35)'; ctx.lineWidth = Math.max(1, w * 0.015);
+    ctx.beginPath(); ctx.moveTo(x - w * 0.5, y + w * 0.03); ctx.quadraticCurveTo(x, y + w * 0.1, x + w * 0.5, y + w * 0.03); ctx.stroke();
+  }
+  // outer highlight
+  ctx.strokeStyle = 'rgba(230,255,200,0.5)'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i <= 30; i++) { const s = -0.05 + 1.1 * i / 30; const x = sx(s) - sw(s) * 0.46; if (i === 0) ctx.moveTo(x, sy(s)); else ctx.lineTo(x, sy(s)); }
+  ctx.stroke();
+  // catch line marker (subtle)
+  if (state !== 'title') {
+    const x = sx(SC), y = sy(SC), w = sw(SC);
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.setLineDash([6, 6]); ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x - w * 0.39, y); ctx.lineTo(x + w * 0.39, y); ctx.stroke(); ctx.setLineDash([]);
+  }
+}
+function drawNoodle(b, t) {
+  const s0 = Math.max(-0.08, b.tail), s1 = Math.min(1.12, b.head);
+  if (s1 <= s0) return;
+  const strands = 9;
+  const step = 0.007;
+  const clamped = dipped && !b.free && Math.abs(b.head - SC) < 1e-4;
+  const center = (ss) => sx(ss) + Math.sin(ss * 26 + b.seed + t * 1.6) * 0.07 * sw(ss);
+  // soft body underneath so the bundle reads as one mass of noodles
+  ctx.beginPath();
+  for (let s = s0, i = 0; s <= s1 + 1e-6; s += step, i++) { const ss = Math.min(s, s1); if (!i) ctx.moveTo(center(ss), sy(ss)); else ctx.lineTo(center(ss), sy(ss)); }
+  ctx.lineCap = 'round';
+  ctx.lineWidth = Math.max(4, sw((s0 + s1) / 2) * 0.3);
+  ctx.strokeStyle = b.pink ? 'rgba(255,170,200,0.35)' : 'rgba(255,255,250,0.3)';
+  ctx.stroke();
+  for (let k = 0; k < strands; k++) {
+    const off = ((k / (strands - 1)) - 0.5) * 0.3;
+    ctx.beginPath();
+    let first = true;
+    for (let s = s0; s <= s1 + 1e-6; s += step) {
+      const ss = Math.min(s, s1);
+      const w = sw(ss);
+      const wob = Math.sin(ss * 90 + k * 2.3 + b.seed) * 0.018;
+      const e0 = Math.min(1, (ss - s0) / 0.025), e1 = Math.min(1, (s1 - ss) / 0.025);
+      const taper = 0.35 + 0.65 * Math.min(e0, clamped ? Math.min(1, (s1 - ss) / 0.06) * 0.85 + 0.15 : e1);
+      const x = center(ss) + (off * taper + wob) * w;
+      const y = sy(ss);
+      if (first) { ctx.moveTo(x, y); first = false; } else ctx.lineTo(x, y);
+    }
+    const w = sw((s0 + s1) / 2);
+    ctx.lineWidth = Math.max(1.4, w * 0.026);
+    ctx.strokeStyle = b.pink ? (k % 2 ? '#ff8fb5' : '#ffd0e0') : (k % 3 === 0 ? '#ede8d6' : '#ffffff');
+    ctx.stroke();
+  }
+}
+let tagFloor = 1e9;
+function drawTag(b, sum) {
+  if (b.free) return;
+  const remaining = Math.round((b.head - b.tail) * GPS);
+  if (remaining <= 0) return;
+  const s = Math.max(-0.02, b.tail + 0.004);
+  const x = sx(s) + sw(s) * 0.5 + 6, y = sy(s);
+  if (y < yTop() - 10) return;
+  const fs = Math.max(13, Math.min(18, 11 + g(Math.max(0, s)) * 10));
+  if (y > tagFloor - fs - 8) return;
+  tagFloor = y;
+  ctx.font = font(fs);
+  const txt = b.pink ? `${remaining}g ×2` : `${remaining}g`;
+  let tw = ctx.measureText(txt).width;
+  // running total if you keep holding through this bundle
+  let stxt = '', scol = '#fff', sbg = '';
+  if (sum != null && sum <= 130) {
+    stxt = `=${Math.round(sum)}`;
+    if (sum > CAP + 0.5) { scol = '#fff'; sbg = 'rgba(220,60,50,0.92)'; }
+    else if (Math.round(sum) >= 100) { scol = '#5a3a00'; sbg = 'rgba(255,215,60,0.97)'; }
+    else if (sum >= 95) { scol = '#5a3a00'; sbg = 'rgba(255,190,90,0.95)'; }
+    else if (sum >= 80) { scol = '#1d4a12'; sbg = 'rgba(190,240,160,0.95)'; }
+    else { scol = '#fff'; sbg = 'rgba(30,70,40,0.75)'; }
+  }
+  ctx.font = font(fs);
+  const sfs = fs;
+  const stw = stxt ? ctx.measureText(stxt).width + 10 : 0;
+  const bx = Math.min(W - tw - 14 - stw, x), by = y - fs * 0.7;
+  ctx.fillStyle = b.pink ? 'rgba(255,120,170,0.92)' : 'rgba(255,255,255,0.92)';
+  roundRect(bx, by, tw + 12, fs + 6, 7); ctx.fill();
+  // connector
+  ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(sx(s) + sw(s) * 0.25, y); ctx.lineTo(bx, by + (fs + 6) / 2); ctx.stroke();
+  ctx.fillStyle = b.pink ? '#fff' : '#2c5a2a'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText(txt, bx + 6, by + (fs + 6) / 2 + 1);
+  if (stxt) {
+    const sx0 = bx + tw + 14;
+    ctx.fillStyle = sbg; roundRect(sx0, by, stw, sfs + 6, 7); ctx.fill();
+    ctx.font = font(sfs, 800); ctx.fillStyle = scol; ctx.fillText(stxt, sx0 + 5, by + (sfs + 6) / 2 + 1);
+  }
+}
+function drawTomato(x, y, r) {
+  ctx.fillStyle = '#e8402f'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath(); ctx.arc(x - r * 0.35, y - r * 0.35, r * 0.28, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#3c8f2a'; ctx.beginPath();
+  for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 - Math.PI / 2; ctx.lineTo(x + Math.cos(a) * r * 0.5, y - r * 0.75 + Math.sin(a) * r * 0.3); ctx.lineTo(x + Math.cos(a + 0.6) * r * 0.15, y - r * 0.8 + Math.sin(a + 0.6) * r * 0.1); }
+  ctx.fill();
+}
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function drawClump(x, y, grams, pink, tom, t, hang) {
+  // wad of noodles wrapped at chopstick tip, plus hanging strands
+  const r = 5 + Math.sqrt(Math.max(0, grams)) * 2.1;
+  const n = 4 + Math.round(grams / 8);
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.4 + t * 0.6;
+    ctx.strokeStyle = pink && i % 3 === 0 ? '#ffb0cc' : (i % 2 ? '#ffffff' : '#f1eee2');
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * r * 0.25, y + Math.sin(a) * r * 0.2, r * (0.6 + (i % 3) * 0.15), r * 0.35, a * 0.3, 0, Math.PI * 2); ctx.stroke();
+  }
+  if (hang > 0) {
+    for (let i = 0; i < Math.min(9, 2 + grams / 10); i++) {
+      const ox = (i - 4) * r * 0.16;
+      ctx.strokeStyle = i % 2 ? '#fff' : '#efebdc'; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.moveTo(x + ox, y);
+      ctx.quadraticCurveTo(x + ox + Math.sin(t * 6 + i) * 6, y + hang * 0.5, x + ox * 1.4 + Math.sin(t * 5 + i * 2) * 4, y + hang * (0.7 + (i % 3) * 0.15));
+      ctx.stroke();
+    }
+  }
+  for (let i = 0; i < tom; i++) drawTomato(x + (i - (tom - 1) / 2) * 14, y - r * 0.3, 7);
+}
+function drawChopsticks(t) {
+  const tp = tipPos();
+  let tx = tp.x, ty = tp.y;
+  let lifted = !dipped;
+  let hangG = 0;
+  if (eatAnim) {
+    const k = Math.min(1, (now - eatAnim.t) / 420);
+    const e = 1 - Math.pow(1 - k, 2);
+    tx = tp.x + (W * 0.08) * e; ty = tp.y - 30 * Math.sin(k * Math.PI) + (H * 0.4) * e * e;
+    if (k >= 1) eatAnim = null;
+  } else if (lifted) { ty -= 26; }
+  const total = caught + caughtTomato * TOMATO_G;
+  let jit = 0;
+  if (dipped && total > 70) jit = (total - 70) / 30 * 2.5;
+  tx += Math.sin(t * 60) * jit; ty += Math.cos(t * 47) * jit;
+  // stick bend under weight
+  const bend = dipped ? Math.min(1, total / CAP) * 14 : 0;
+  const hx = W + 30, hy = H * 0.98;
+  const drawStick = (dx, dy, col) => {
+    ctx.strokeStyle = 'rgba(0,0,0,0.18)'; ctx.lineWidth = 9; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(hx + dx + 6, hy + dy + 10); ctx.quadraticCurveTo((hx + tx) / 2 + dx + 6, (hy + ty) / 2 + dy + bend + 10, tx + dx + 6, ty + dy + 10); ctx.stroke();
+    ctx.strokeStyle = col; ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.moveTo(hx + dx, hy + dy); ctx.quadraticCurveTo((hx + tx) / 2 + dx, (hy + ty) / 2 + dy + bend, tx + dx, ty + dy); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,240,200,0.35)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(hx + dx - 2, hy + dy - 2); ctx.quadraticCurveTo((hx + tx) / 2 + dx - 2, (hy + ty) / 2 + dy + bend - 2, tx + dx - 1, ty + dy - 1); ctx.stroke();
+  };
+  // clump drawn between sticks
+  if (eatAnim) drawClump(tx - 3, ty + 4, eatAnim.g, eatAnim.pink, eatAnim.tom, t, 40);
+  drawStick(0, 0, '#b07a3e');
+  drawStick(-9, 6, '#9a6630');
+  if (dipped && total > 0) drawClump(tx - 4, ty + 3, total, caughtPink > 0, caughtTomato, t, 0);
+  // ripple while dipped
+  if (dipped) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1.5;
+    for (let i = 0; i < 2; i++) {
+      const k = ((t * 1.6 + i * 0.5) % 1);
+      ctx.globalAlpha = 1 - k;
+      ctx.beginPath(); ctx.ellipse(tp.x - 4, tp.y + 4, 8 + k * 26, 3 + k * 9, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+function drawMeter() {
+  const total = dipped ? caught + caughtTomato * TOMATO_G : 0;
+  const x = 14, w = 22, top = H * 0.3, bot = H * 0.74, h = bot - top;
+  const maxV = 110;
+  const yv = (v) => bot - (v / maxV) * h;
+  ctx.fillStyle = 'rgba(0,30,10,0.35)'; roundRect(x - 4, top - 4, w + 8, h + 8, 8); ctx.fill();
+  // zones
+  ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(x, yv(80), w, yv(0) - yv(80));
+  ctx.fillStyle = 'rgba(190,240,160,0.5)'; ctx.fillRect(x, yv(95), w, yv(80) - yv(95));
+  ctx.fillStyle = 'rgba(255,190,80,0.75)'; ctx.fillRect(x, yv(100), w, yv(95) - yv(100));
+  ctx.fillStyle = 'rgba(255,90,80,0.55)'; ctx.fillRect(x, yv(maxV), w, yv(100) - yv(maxV));
+  // fill
+  if (total > 0) {
+    const col = total > 100 ? '#ff6a5a' : total >= 95 ? '#ffd23f' : total >= 80 ? '#a8f07a' : '#ffffff';
+    ctx.fillStyle = col; ctx.fillRect(x + 4, yv(Math.min(maxV, total)), w - 8, yv(0) - yv(Math.min(maxV, total)));
+  }
+  // 100 line
+  ctx.strokeStyle = '#ff4f3f'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(x - 4, yv(100)); ctx.lineTo(x + w + 4, yv(100)); ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.font = font(12); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText('100', x + w + 6, yv(100));
+  ctx.fillText('80', x + w + 6, yv(80));
+  // big number near chopsticks
+  if (dipped) {
+    const tp = tipPos();
+    const gr = Math.round(total);
+    const pop = Math.max(0, 1 - (now - tickPop) / 160);
+    const fs = 26 * (1 + pop * 0.3);
+    ctx.font = font(fs, 800); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    const col = gr > 100 ? '#ff6a5a' : gr >= 95 ? '#ffd23f' : gr >= 80 ? '#c6ff9e' : '#ffffff';
+    const lx = Math.max(70, tp.x - sw(SC) * 0.5 - 8);
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,40,20,0.6)'; ctx.strokeText(`${gr}g`, lx, tp.y);
+    ctx.fillStyle = col; ctx.fillText(`${gr}g`, lx, tp.y);
+  }
+}
+function fitText(txt, maxW, px, weight = 800) {
+  let s = px; ctx.font = font(s, weight);
+  while (s > 12 && ctx.measureText(txt).width > maxW) { s -= 1; ctx.font = font(s, weight); }
+  return s;
+}
+function drawHUD() {
+  ctx.fillStyle = 'rgba(0,40,20,0.28)'; ctx.fillRect(0, 0, W, 52);
+  ctx.textBaseline = 'top'; ctx.fillStyle = '#fff';
+  ctx.textAlign = 'left'; ctx.font = font(12, 600); ctx.fillText(T.score, 12, 6);
+  ctx.font = font(24, 800); ctx.fillText(String(score), 12, 21);
+  ctx.textAlign = 'right'; ctx.font = font(12, 600);
+  ctx.fillText(`${T.best} ${Math.max(best, score)}`, W - 12, 8);
+  const left = Math.max(0, spawnLeft) + bundles.filter((b) => !b.free).length;
+  ctx.font = font(16, 700); ctx.fillText(`${T.left} ${left}${T.bunch}`, W - 12, 26);
+  if (combo >= 2) { ctx.textAlign = 'center'; ctx.font = font(14, 700); ctx.fillStyle = '#ffe08a'; ctx.fillText(`${combo} ${T.combo}`, W / 2, 18); }
+}
+function drawFloaters() {
+  for (const f of floaters) {
+    const k = (now - f.t) / 1300; if (k < 0) continue;
+    const y = f.y - k * 50;
+    ctx.globalAlpha = Math.min(1, (1 - k) * 2);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const px = f.big ? 30 : f.small ? 16 : 22;
+    const scale = f.big ? 1 + Math.max(0, 0.3 - k) * 1.2 : 1;
+    const x = Math.min(W - 90, Math.max(90, f.x));
+    ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
+    const s = fitText(f.text, W * 0.8, px);
+    ctx.font = font(s, 800);
+    ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(20,50,20,0.7)'; ctx.strokeText(f.text, 0, 0);
+    ctx.fillStyle = f.col; ctx.fillText(f.text, 0, 0);
+    if (f.sub) { ctx.font = font(18, 800); ctx.strokeText(f.sub, 0, s * 0.95); ctx.fillStyle = '#fff'; ctx.fillText(f.sub, 0, s * 0.95); }
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
+function drawDrops() {
+  ctx.fillStyle = 'rgba(235,250,255,0.9)';
+  for (const d of drops) { ctx.beginPath(); ctx.arc(d.x, d.y, 2.2, 0, Math.PI * 2); ctx.fill(); }
+}
+function drawSplashes() {
+  for (const sp of splashes) {
+    const k = (now - sp.t) / 700;
+    const x = sx(sp.s), y = sy(sp.s);
+    ctx.fillStyle = `rgba(255,255,255,${0.8 * (1 - k)})`;
+    for (let i = 0; i < 8; i++) {
+      const a = -Math.PI * (0.1 + 0.8 * i / 7);
+      const r = 8 + k * 30;
+      ctx.beginPath(); ctx.arc(x + Math.cos(a) * r, y + Math.sin(a) * r * 0.8 + k * k * 30, 2.5 * (1 - k) + 1, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+function drawTitle(t) {
+  ctx.fillStyle = 'rgba(10,40,25,0.55)'; ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const ts = fitText(T.title, W * 0.9, 38, 900);
+  ctx.font = font(ts, 900);
+  ctx.lineWidth = 6; ctx.strokeStyle = '#1f5a2e'; ctx.strokeText(T.title, W / 2, H * 0.3);
+  ctx.fillStyle = '#fffbe8'; ctx.fillText(T.title, W / 2, H * 0.3);
+  const lines = [T.how1, T.how2, T.how3];
+  let y = H * 0.42;
+  for (const l of lines) { const s = fitText(l, W * 0.9, 16, 600); ctx.font = font(s, 600); ctx.fillStyle = '#f2fff0'; ctx.fillText(l, W / 2, y); y += 30; }
+  if (best > 0) { ctx.font = font(16, 700); ctx.fillStyle = '#ffe08a'; ctx.fillText(`${T.best} ${best}`, W / 2, y + 10); }
+  ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 4);
+  ctx.font = font(22, 800); ctx.fillStyle = '#fff'; ctx.fillText(T.tap, W / 2, H * 0.72);
+  ctx.globalAlpha = 1;
+}
+function drawOver(t) {
+  const k = Math.min(1, (now - overAt) / 400);
+  ctx.fillStyle = `rgba(10,40,25,${0.6 * k})`; ctx.fillRect(0, 0, W, H);
+  ctx.globalAlpha = k;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const ts = fitText(T.over, W * 0.9, 30, 900); ctx.font = font(ts, 900);
+  ctx.fillStyle = '#fffbe8'; ctx.fillText(T.over, W / 2, H * 0.24);
+  ctx.font = font(16, 700); ctx.fillStyle = '#dff5dc'; ctx.fillText(T.score, W / 2, H * 0.33);
+  ctx.font = font(56, 900); ctx.fillStyle = '#fff'; ctx.fillText(String(score), W / 2, H * 0.4);
+  ctx.font = font(18, 700);
+  if (endNewBest) { ctx.fillStyle = '#ffd23f'; ctx.fillText(T.newBest, W / 2, H * 0.48); }
+  else { ctx.fillStyle = '#ffe08a'; ctx.fillText(`${T.best} ${best}`, W / 2, H * 0.48); }
+  ctx.font = font(16, 600); ctx.fillStyle = '#f2fff0';
+  ctx.fillText(`${T.eaten} ${eatenG}g`, W / 2, H * 0.56);
+  ctx.fillText(`${T.perfects} ${perfects}${T.times}   ${T.combo} ${bestCombo}`, W / 2, H * 0.6);
+  if (now - overAt > 700) {
+    ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 4);
+    ctx.font = font(22, 800); ctx.fillStyle = '#fff'; ctx.fillText(T.again, W / 2, H * 0.72);
+  }
+  ctx.globalAlpha = 1;
+}
+function drawHint() {
+  if (state !== 'play' || now > hintUntil) return;
+  const a = Math.min(1, (hintUntil - now) / 600);
+  ctx.globalAlpha = a;
+  const s = fitText(T.hint, W * 0.88, 16, 700);
+  ctx.font = font(s, 700); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const tw = ctx.measureText(T.hint).width;
+  ctx.fillStyle = 'rgba(0,30,10,0.55)'; roundRect(W / 2 - tw / 2 - 12, H * 0.92 - 16, tw + 24, 32, 16); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.fillText(T.hint, W / 2, H * 0.92);
+  ctx.globalAlpha = 1;
+}
+
+function draw(t) {
+  ctx.save();
+  if (shake > 0) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+  drawBackground(t);
+  drawTrough(t);
+  // noodles: far to near
+  const sorted = bundles.slice().sort((a, b) => a.tail - b.tail);
+  for (const b of sorted) drawNoodle(b, t);
+  for (const it of items) { if (it.s < 0.005) continue; const r = Math.max(4, sw(it.s) * 0.07); drawTomato(sx(it.s), sy(it.s) - r * 0.3, r); if (state === 'play' && !it.free) { ctx.font = font(13); ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(120,20,10,0.8)'; const lx = sx(it.s) - sw(it.s) * 0.5 - 4; ctx.strokeText('+10g', lx, sy(it.s)); ctx.fillStyle = '#fff'; ctx.fillText('+10g', lx, sy(it.s)); } }
+  if (state === 'play') {
+    // running totals, nearest bundle first (only while chopsticks are in)
+    const ahead = sorted.filter((b) => !b.free).sort((a, b) => b.head - a.head);
+    const tomAhead = items.filter((i) => !i.free);
+    const used = new Set();
+    let run = caught + caughtTomato * TOMATO_G;
+    tagFloor = 1e9;
+    for (const b of ahead) {
+      run += (Math.min(b.head, SC) - b.tail) * GPS;
+      for (const it of tomAhead) if (!used.has(it) && it.s > b.tail) { used.add(it); run += TOMATO_G; }
+      drawTag(b, dipped ? run : null);
+    }
+  }
+  drawSplashes();
+  drawDrops();
+  if (state !== 'title') drawChopsticks(t);
+  ctx.restore();
+  if (state === 'play' || state === 'over') { drawMeter(); drawHUD(); drawFloaters(); }
+  drawHint();
+  if (state === 'title') drawTitle(t);
+  if (state === 'over') drawOver(t);
+}
+
+let lastT = 0;
+function frame(ts) {
+  if (!lastT) lastT = ts;
+  const dt = Math.min(0.05, (ts - lastT) / 1000); lastT = ts;
+  now = ts;
+  if (cv.clientWidth && (Math.abs(cv.clientWidth - W) > 0.5 || Math.abs(cv.clientHeight - H) > 0.5)) resize();
+  if (state !== 'over') update(dt);
+  else { update(dt * 0.5); }
+  draw(ts / 1000);
+  requestAnimationFrame(frame);
+}
+resetGame(true);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
