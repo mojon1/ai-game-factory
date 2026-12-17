@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>ドンドン！ペーロン太鼓</title>
+<style>
+html, body, canvas, * { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+html, body { overscroll-behavior: none; margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0d3b52; }
+body { font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; color: #fff; }
+#wrap { position: fixed; inset: 0; width: 100vw; height: 100dvh; }
+#c { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#ui { position: absolute; inset: 0; pointer-events: none; }
+#hud { position: absolute; left: 0; right: 0; top: 0; padding: 8px 10px 0; display: none; }
+#row1 { display: flex; justify-content: space-between; align-items: baseline; font-weight: 800; font-size: 15px; text-shadow: 0 1px 3px rgba(0,0,0,.7); }
+#dist { font-size: 22px; }
+#race { font-size: 14px; opacity: .95; }
+#prog { position: relative; height: 16px; margin-top: 6px; border-radius: 8px; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.4); }
+#prog .mk { position: absolute; top: -3px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; font-size: 11px; line-height: 20px; text-align: center; font-weight: 900; }
+#mkR { background: #3a9fe0; border: 2px solid #fff; }
+#mkP { background: #e8452c; border: 2px solid #fff; z-index: 2; }
+#prog .fin { position: absolute; right: 2px; top: 1px; font-size: 11px; }
+#row2 { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 14px; font-weight: 700; text-shadow: 0 1px 3px rgba(0,0,0,.7); }
+#gap { font-size: 15px; font-weight: 900; }
+#stamWrap { display: flex; align-items: center; gap: 6px; }
+#stam { width: 110px; height: 12px; border-radius: 6px; background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.5); overflow: hidden; }
+#stamIn { height: 100%; width: 100%; background: linear-gradient(90deg,#ffd54a,#7be36b); }
+#drumArea { position: absolute; left: 50%; bottom: 3.5%; width: 150px; height: 150px; margin-left: -75px; display: none; }
+#ring { position: absolute; inset: 0; width: 100%; height: 100%; }
+#judge { position: absolute; left: 0; right: 0; bottom: calc(3.5% + 160px); text-align: center; font-size: 26px; font-weight: 900; text-shadow: 0 2px 4px rgba(0,0,0,.8); opacity: 0; transition: none; }
+#combo { position: absolute; left: 0; right: 0; bottom: calc(3.5% + 196px); text-align: center; font-size: 15px; font-weight: 800; color: #ffe27a; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+#hint { position: absolute; left: 6%; right: 6%; bottom: calc(3.5% + 230px); text-align: center; font-size: 14px; font-weight: 700; background: rgba(0,0,0,.45); border-radius: 10px; padding: 6px 8px; opacity: 0; transition: opacity .5s; }
+#big { position: absolute; left: 0; right: 0; top: 34%; text-align: center; font-size: 64px; font-weight: 900; text-shadow: 0 4px 10px rgba(0,0,0,.6); opacity: 0; }
+.panel { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: linear-gradient(180deg, rgba(5,25,40,.55), rgba(5,25,40,.75)); padding: 0 18px; }
+.panel h1 { margin: 0 0 6px; font-size: 40px; line-height: 1.1; color: #ffdf5e; text-shadow: 0 3px 0 #b8331d, 0 6px 14px rgba(0,0,0,.6); white-space: nowrap; }
+.panel .sub { font-size: 15px; opacity: .9; margin-bottom: 18px; }
+.panel .how { font-size: 15px; line-height: 1.65; background: rgba(0,0,0,.35); border-radius: 12px; padding: 10px 14px; max-width: 330px; }
+.panel .tap { margin-top: 22px; font-size: 18px; font-weight: 800; animation: blink 1.2s infinite; }
+.panel .res { font-size: 44px; font-weight: 900; margin: 4px 0; }
+.panel .line { font-size: 17px; margin: 3px 0; }
+.panel .best { color: #ffe27a; font-weight: 800; }
+@keyframes blink { 50% { opacity: .35; } }
+</style>
+</head>
+<body>
+<div id="wrap">
+<canvas id="c"></canvas>
+<div id="ui">
+  <div id="hud">
+    <div id="row1"><span id="race"></span><span id="dist"></span></div>
+    <div id="prog"><div class="mk" id="mkR"></div><div class="mk" id="mkP"></div><span class="fin">🏁</span></div>
+    <div id="row2"><span id="tempo"></span><span id="gap"></span><span id="stamWrap"><span id="stamLbl"></span><span id="stam"><div id="stamIn"></div></span></span></div>
+  </div>
+  <div id="hint"></div>
+  <div id="combo"></div>
+  <div id="judge"></div>
+  <div id="big"></div>
+  <div id="drumArea"><canvas id="ring" width="300" height="300"></canvas></div>
+  <div class="panel" id="title">
+    <h1 id="tTitle"></h1>
+    <div class="sub" id="tSub"></div>
+    <div class="how" id="tHow"></div>
+    <div class="tap" id="tTap"></div>
+  </div>
+  <div class="panel" id="intro"></div>
+  <div class="panel" id="result"></div>
+</div>
+</div>
+<script src="../../lib/three-0.186.1.min.js"></script>
+<script>
+(() => {
+'use strict';
+for (const t of ['contextmenu', 'selectstart', 'gesturestart']) addEventListener(t, (e) => e.preventDefault(), { passive: false });
+const LANG = new URLSearchParams(location.search).get('lang') || (/^ja/i.test(navigator.language) ? 'ja' : 'en');
+const T = {
+  ja: {
+    title: 'ドンドン！ペーロン太鼓', sub: 'あなたはドラゴンボートの太鼓係',
+    how: '画面をタップで太鼓をドン！<br>こぎ手は<b>あなたの拍</b>でこぎます。<br>オールが前に戻りきったらドン。<br>少し早めにたたけば速くなるけど、<br>早すぎるとオールがガチャッ！',
+    tap: 'タップでスタート', race: (n) => `第${n}レース`, of: '/3', m: 'm',
+    vs: 'たいせん', len: (m) => `${m}m`, intro: 'タップでスタート準備',
+    tempo: (b) => `テンポ ${b}`, gapL: (d) => d >= 0 ? `リード ${d.toFixed(1)}m` : `おくれ ${(-d).toFixed(1)}m`, stam: 'たいりょく',
+    perfect: 'ぴったり！', early: 'はやめ ▲', late: 'おそめ ▼', clash: 'ガチャッ！', wait: 'まった…', tooFast: 'もう限界！',
+    combo: (n) => `${n}こぎ そろってる`, sorroi: 'そろい！ 力が上がる',
+    hint0: 'オールが前に戻ったらドン！ 早めにたたくと速くなる',
+    hintTired: 'へとへと…少しゆっくりたたいて休ませよう',
+    hintClash: '早すぎ！ テンポは少しずつ上げよう', pulled: 'つられてる！', hintPull: 'となりの太鼓につられてテンポがずれる！ 自分の拍を守れ', spurt: 'ラストスパート！', hintSpurt: '歓声で疲れにくい！ 一気にテンポを上げろ',
+    win: '勝った！', lose: '負けた…', time: (s) => `タイム ${s}秒`, gap: (s, w) => w ? `${s}秒差で先着` : `${s}秒差`,
+    next: 'タップで次へ', again: 'タップでもう一度', champ: 'ペーロン大会 優勝！', total: (s) => `合計タイム ${s}秒`,
+    best: (s) => `ベスト ${s}秒`, newBest: 'ベスト更新！', retry: 'タップでもう一度（第1レースから）',
+    go: 'ドン！', boats: ['さざなみ丸', 'いかづち丸', 'りゅうおう丸'], you: 'あかね丸',
+    riv: ['のんびり型。まずはリズムに慣れよう', '後半にスパートしてくる', 'ずっと速い。残り50mのスパートがカギ'],
+  },
+  en: {
+    title: 'Dragon Boat Drummer', sub: 'You beat the drum of a dragon boat',
+    how: 'Tap anywhere to beat the drum!<br>The rowers row to <b>your</b> beat.<br>Drum when the oars swing all the way forward.<br>Slightly early beats speed you up,<br>but too early and the oars CLASH!',
+    tap: 'Tap to start', race: (n) => `Race ${n}`, of: '/3', m: 'm',
+    vs: 'vs', len: (m) => `${m}m`, intro: 'Tap to get ready',
+    tempo: (b) => `Tempo ${b}`, gapL: (d) => d >= 0 ? `Lead ${d.toFixed(1)}m` : `Behind ${(-d).toFixed(1)}m`, stam: 'Stamina',
+    perfect: 'Perfect!', early: 'Early ▲', late: 'Late ▼', clash: 'CLASH!', wait: 'Waiting…', tooFast: 'Too fast!',
+    combo: (n) => `${n} strokes in sync`, sorroi: 'In sync! Power up',
+    hint0: 'Drum when the oars reach forward. Early = faster',
+    hintTired: 'Exhausted… beat slower to let them rest',
+    hintClash: 'Too early! Raise the tempo little by little', pulled: 'Pulled off beat!', hintPull: 'The rival drum is pulling your tempo! Hold your own beat', spurt: 'Final sprint!', hintSpurt: 'The crowd keeps you going! Push the tempo up',
+    win: 'You won!', lose: 'You lost…', time: (s) => `Time ${s}s`, gap: (s, w) => w ? `Won by ${s}s` : `${s}s behind`,
+    next: 'Tap to continue', again: 'Tap to play again', champ: 'Champions!', total: (s) => `Total time ${s}s`,
+    best: (s) => `Best ${s}s`, newBest: 'New best!', retry: 'Tap to play again (from Race 1)',
+    go: 'GO!', boats: ['Ripple', 'Thunder', 'Dragon King'], you: 'Akane',
+    riv: ['Relaxed pace. Get used to the rhythm', 'Sprints at the end', 'Fast all the way. Save stamina for the last 50m'],
+  },
+}[LANG === 'ja' ? 'ja' : 'en'];
+const signal = (type, data = {}) => { try { parent.postMessage({ agf: type, ...data }, '*'); } catch (e) {} };
+
+// ---------- save ----------
+let save = { best: null, champs: 0 };
+addEventListener('message', (e) => { if (e.data && e.data.agf === 'loaded' && e.data.data) save = Object.assign(save, e.data.data); });
+try { parent.postMessage({ agf: 'load' }, '*'); } catch (e) {}
+const doSave = () => { try { parent.postMessage({ agf: 'save', data: save }, '*'); } catch (e) {} };
+
+// ---------- audio ----------
+let AC = null, master = null, noiseBuf = null;
+function initAudio() {
+  try {
+    if (!AC) {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      master = AC.createGain(); master.gain.value = 0.55; master.connect(AC.destination);
+      noiseBuf = AC.createBuffer(1, AC.sampleRate * 0.6, AC.sampleRate);
+      const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (AC.state !== 'running') AC.resume();
+  } catch (e) {}
+}
+function out(pan) {
+  if (pan && AC.createStereoPanner) { const p = AC.createStereoPanner(); p.pan.value = pan; p.connect(master); return p; }
+  return master;
+}
+function drum(vol = 1, pan = 0, pitch = 1) {
+  if (!AC) return;
+  try {
+    const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain(), dst = out(pan);
+    o.type = 'sine'; o.frequency.setValueAtTime(150 * pitch, t); o.frequency.exponentialRampToValueAtTime(52 * pitch, t + 0.18);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.9 * vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+    o.connect(g); g.connect(dst); o.start(t); o.stop(t + 0.5);
+    const n = AC.createBufferSource(), f = AC.createBiquadFilter(), ng = AC.createGain();
+    n.buffer = noiseBuf; f.type = 'lowpass'; f.frequency.value = 900 * pitch;
+    ng.gain.setValueAtTime(0.35 * vol, t); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+    n.connect(f); f.connect(ng); ng.connect(dst); n.start(t); n.stop(t + 0.1);
+  } catch (e) {}
+}
+function splash(vol = 1, pan = 0) {
+  if (!AC) return;
+  try {
+    const t = AC.currentTime + 0.05, n = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+    n.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.setValueAtTime(1600, t); f.frequency.exponentialRampToValueAtTime(500, t + 0.35); f.Q.value = 0.8;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.22 * vol, t + 0.04); g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+    n.connect(f); f.connect(g); g.connect(out(pan)); n.start(t); n.stop(t + 0.45);
+  } catch (e) {}
+}
+function clack() {
+  if (!AC) return;
+  try {
+    for (let i = 0; i < 4; i++) {
+      const t = AC.currentTime + i * 0.035 + Math.random() * 0.02, o = AC.createOscillator(), g = AC.createGain();
+      o.type = 'square'; o.frequency.value = 520 + Math.random() * 500;
+      g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.07);
+    }
+  } catch (e) {}
+}
+function chime(freqs, dur = 0.18, type = 'triangle', vol = 0.18) {
+  if (!AC) return;
+  try {
+    freqs.forEach((fq, i) => {
+      const t = AC.currentTime + i * dur * 0.8, o = AC.createOscillator(), g = AC.createGain();
+      o.type = type; o.frequency.value = fq;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + dur * 2.2);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + dur * 2.4);
+    });
+  } catch (e) {}
+}
+function gong() {
+  if (!AC) return;
+  try {
+    const t = AC.currentTime;
+    [110, 166, 247, 331].forEach((fq, i) => {
+      const o = AC.createOscillator(), g = AC.createGain();
+      o.type = 'sine'; o.frequency.value = fq;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25 / (i + 1), t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + 1.8);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + 1.9);
+    });
+  } catch (e) {}
+}
+function cheer() {
+  if (!AC) return;
+  try {
+    const t = AC.currentTime, n = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+    n.buffer = noiseBuf; n.loop = true; f.type = 'bandpass'; f.frequency.value = 1100; f.Q.value = 0.5;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.25, t + 0.3); g.gain.exponentialRampToValueAtTime(0.001, t + 2.2);
+    n.connect(f); f.connect(g); g.connect(master); n.start(t); n.stop(t + 2.3);
+  } catch (e) {}
+}
+
+// ---------- three.js scene ----------
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9fd6ef);
+scene.fog = new THREE.Fog(0x9fd6ef, 60, 170);
+const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x2a6a80, 1.6));
+const sun = new THREE.DirectionalLight(0xfff2d6, 1.6); sun.position.set(-20, 40, 10); scene.add(sun);
+
+const LANE_P = -2.6, LANE_R = 2.6;
+// water
+function waterTex() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+  const x = cv.getContext('2d');
+  x.fillStyle = '#2b87a8'; x.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 90; i++) {
+    const px = Math.random() * 256, py = Math.random() * 256, w = 14 + Math.random() * 30;
+    x.strokeStyle = `rgba(255,255,255,${0.08 + Math.random() * 0.16})`; x.lineWidth = 2;
+    x.beginPath(); x.moveTo(px, py); x.quadraticCurveTo(px + w / 2, py - 4, px + w, py); x.stroke();
+    x.beginPath(); x.moveTo(px - 256, py); x.quadraticCurveTo(px - 256 + w / 2, py - 4, px - 256 + w, py); x.stroke();
+  }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(12, 60);
+  t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const wTex = waterTex();
+const water = new THREE.Mesh(new THREE.PlaneGeometry(120, 600), new THREE.MeshLambertMaterial({ map: wTex }));
+water.rotation.x = -Math.PI / 2; water.position.set(0, 0, -250); scene.add(water);
+// banks
+const bankMat = new THREE.MeshLambertMaterial({ color: 0x5fa349 });
+for (const s of [-1, 1]) {
+  const b = new THREE.Mesh(new THREE.BoxGeometry(40, 1.2, 600), bankMat); b.position.set(s * 38, 0.3, -250); scene.add(b);
+}
+// spectators/trees on banks (instanced)
+{
+  const geo = new THREE.ConeGeometry(1.6, 5, 7), mat = new THREE.MeshLambertMaterial({ color: 0x2f7a3a });
+  const inst = new THREE.InstancedMesh(geo, mat, 120), m = new THREE.Matrix4();
+  for (let i = 0; i < 120; i++) {
+    const s = i % 2 ? 1 : -1; m.makeTranslation(s * (22 + Math.random() * 14), 3.2, 20 - i * 4.6 - Math.random() * 3); inst.setMatrixAt(i, m);
+  }
+  scene.add(inst);
+  const pg = new THREE.BoxGeometry(0.6, 1.2, 0.6), pm = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  const ppl = new THREE.InstancedMesh(pg, pm, 160), col = new THREE.Color();
+  const cols = [0xe8452c, 0xffd54a, 0x3a9fe0, 0xffffff, 0xf08bb0, 0x7be36b];
+  for (let i = 0; i < 160; i++) {
+    const s = i % 2 ? 1 : -1; m.makeTranslation(s * (18.6 + Math.random() * 2.5), 1.5, 10 - i * 2.2 - Math.random() * 1.5); ppl.setMatrixAt(i, m);
+    ppl.setColorAt(i, col.setHex(cols[i % cols.length]));
+  }
+  scene.add(ppl);
+}
+// lane buoys (instanced, recycled positions)
+const BUOYS = 70;
+const buoyMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshLambertMaterial({ color: 0xffffff }), BUOYS * 3);
+{
+  const c = new THREE.Color(), m = new THREE.Matrix4();
+  let k = 0;
+  for (const x of [-5.4, 0, 5.4]) for (let i = 0; i < BUOYS; i++, k++) { m.makeTranslation(x, 0.12, 8 - i * 5); buoyMesh.setMatrixAt(k, m); buoyMesh.setColorAt(k, c.setHex(i % 2 ? 0xffe040 : 0xff5a3a)); }
+  scene.add(buoyMesh);
+}
+// distance markers & finish
+const markers = new THREE.Group(); scene.add(markers);
+function signTex(text, bg, fg) {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
+  const x = cv.getContext('2d'); x.fillStyle = bg; x.fillRect(0, 0, 256, 128);
+  x.fillStyle = fg; x.font = 'bold 72px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 128, 68);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function buildCourse(len) {
+  while (markers.children.length) markers.remove(markers.children[0]);
+  const poleMat = new THREE.MeshLambertMaterial({ color: 0xdddddd });
+  for (let d = 50; d < len; d += 50) {
+    const g = new THREE.Group();
+    for (const s of [-1, 1]) {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 4, 6), poleMat); p.position.set(s * 9, 2, 0); g.add(p);
+      const sg = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.5), new THREE.MeshBasicMaterial({ map: signTex(`${len - d}m`, '#ffffff', '#c8321e'), side: THREE.DoubleSide }));
+      sg.position.set(s * 9, 4.3, 0); g.add(sg);
+    }
+    g.position.z = -d; markers.add(g);
+  }
+  // finish arch
+  const fin = new THREE.Group();
+  const red = new THREE.MeshLambertMaterial({ color: 0xc8321e });
+  for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.6, 7, 0.6), red); p.position.set(s * 8.5, 3.5, 0); fin.add(p); }
+  const top = new THREE.Mesh(new THREE.BoxGeometry(19, 0.8, 0.8), red); top.position.y = 7; fin.add(top);
+  const top2 = new THREE.Mesh(new THREE.BoxGeometry(17.5, 0.5, 0.5), red); top2.position.y = 6; fin.add(top2);
+  const ban = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.6), new THREE.MeshBasicMaterial({ map: signTex('GOAL', '#ffffff', '#c8321e'), side: THREE.DoubleSide }));
+  ban.position.y = 8.4; fin.add(ban);
+  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 8; const x = cv.getContext('2d');
+  for (let i = 0; i < 16; i++) { x.fillStyle = i % 2 ? '#111' : '#fff'; x.fillRect(i * 4, 0, 4, 4); x.fillStyle = i % 2 ? '#fff' : '#111'; x.fillRect(i * 4, 4, 4, 4); }
+  const lt = new THREE.CanvasTexture(cv); lt.magFilter = THREE.NearestFilter;
+  const line = new THREE.Mesh(new THREE.PlaneGeometry(17, 0.8), new THREE.MeshBasicMaterial({ map: lt }));
+  line.rotation.x = -Math.PI / 2; line.position.y = 0.03; fin.add(line);
+  fin.position.z = -len; markers.add(fin);
+}
+
+// boat
+function makeBoat(hull, trim, shirt) {
+  const g = new THREE.Group();
+  const hm = new THREE.MeshLambertMaterial({ color: hull }), tm = new THREE.MeshLambertMaterial({ color: trim });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.55, 11), hm); body.position.y = 0.2; g.add(body);
+  const bowT = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.75, 1.6, 4, 1), hm); bowT.rotation.x = -Math.PI / 2; bowT.rotation.y = Math.PI / 4; bowT.scale.set(1, 1, 0.37); bowT.position.set(0, 0.2, -6.3); g.add(bowT);
+  for (const s of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 11), tm); r.position.set(s * 0.75, 0.5, 0); g.add(r); }
+  // dragon head
+  const head = new THREE.Group();
+  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.3, 0.5), tm); neck.position.y = 0.6; neck.rotation.x = 0.35; head.add(neck);
+  const skull = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.55, 0.95), tm); skull.position.set(0, 1.25, -0.45); head.add(skull);
+  const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.16, 0.7), hm); jaw.position.set(0, 0.98, -0.7); head.add(jaw);
+  const eyeM = new THREE.MeshBasicMaterial({ color: 0xffff66 });
+  for (const s of [-1, 1]) {
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 5), eyeM); e.position.set(s * 0.31, 1.38, -0.55); head.add(e);
+    const h = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.5, 5), tm); h.position.set(s * 0.18, 1.65, -0.2); h.rotation.x = 0.6; head.add(h);
+  }
+  head.position.set(0, 0.3, -5.6); g.add(head);
+  // tail
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.3, 1.4, 5), tm); tail.position.set(0, 0.9, 5.8); tail.rotation.x = -0.9; g.add(tail);
+  // rowers
+  const shirtM = new THREE.MeshLambertMaterial({ color: shirt }), skinM = new THREE.MeshLambertMaterial({ color: 0xe9b48a });
+  const oarM = new THREE.MeshLambertMaterial({ color: 0xf1e2b8 }), bandM = new THREE.MeshLambertMaterial({ color: trim });
+  const rowers = [];
+  for (let r = 0; r < 5; r++) for (const s of [-1, 1]) {
+    const z = -3.2 + r * 1.65;
+    const body = new THREE.Group(); body.position.set(s * 0.38, 0.5, z);
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.6, 0.3), shirtM); torso.position.y = 0.32; body.add(torso);
+    const hd = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6), skinM); hd.position.y = 0.78; body.add(hd);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.07, 0.36), bandM); band.position.y = 0.84; body.add(band);
+    g.add(body);
+    const pivot = new THREE.Group(); pivot.position.set(s * 0.8, 0.75, z);
+    const oar = new THREE.Group();
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 1.9), oarM); shaft.rotation.x = Math.PI / 2; shaft.position.y = -0.95; oar.add(shaft);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.5, 0.26), bandM); blade.position.y = -1.95; oar.add(blade);
+    oar.rotation.z = s * 0.95; // lean outward
+    pivot.add(oar); g.add(pivot);
+    rowers.push({ body, pivot, oar, side: s, z });
+  }
+  // drummer at bow, facing back
+  const drummer = new THREE.Group(); drummer.position.set(0, 0.5, -4.6);
+  const dt = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.6, 0.3), new THREE.MeshLambertMaterial({ color: 0xffffff })); dt.position.y = 0.32; drummer.add(dt);
+  const dh = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6), skinM); dh.position.y = 0.78; drummer.add(dh);
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.5, 0.08), skinM); arm.position.set(0.2, 0.55, 0.2); drummer.add(arm);
+  g.add(drummer);
+  const drumM = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.35, 12), new THREE.MeshLambertMaterial({ color: 0xa8321e }));
+  drumM.position.set(0, 0.6, -4.0); g.add(drumM);
+  // steersman
+  const st = new THREE.Group(); st.position.set(0, 0.5, 5.0);
+  const stt = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.8, 0.3), shirtM); stt.position.y = 0.45; st.add(stt);
+  const sth = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6), skinM); sth.position.y = 1.0; st.add(sth);
+  g.add(st);
+  return { g, rowers, arm, drumM };
+}
+const P = makeBoat(0xd63a22, 0xffc93a, 0xffffff);
+const R = makeBoat(0x2b74c4, 0xffffff, 0x1d3e6e);
+P.g.position.x = LANE_P; R.g.position.x = LANE_R;
+scene.add(P.g, R.g);
+
+// splash particles
+const SPN = 160;
+const spGeo = new THREE.BufferGeometry();
+const spPos = new Float32Array(SPN * 3), spVel = new Float32Array(SPN * 3), spLife = new Float32Array(SPN);
+spGeo.setAttribute('position', new THREE.BufferAttribute(spPos, 3));
+const spMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.16, transparent: true, opacity: 0.9 });
+const spPts = new THREE.Points(spGeo, spMat); spPts.frustumCulled = false; scene.add(spPts);
+let spI = 0;
+function emitSplash(x, z, n, power) {
+  for (let i = 0; i < n; i++) {
+    const k = spI++ % SPN;
+    spPos[k * 3] = x + (Math.random() - 0.5) * 0.3; spPos[k * 3 + 1] = 0.05; spPos[k * 3 + 2] = z + (Math.random() - 0.5) * 0.3;
+    spVel[k * 3] = (Math.random() - 0.5) * 1.5; spVel[k * 3 + 1] = (1.2 + Math.random() * 2) * power; spVel[k * 3 + 2] = 1 + Math.random() * 2;
+    spLife[k] = 0.5 + Math.random() * 0.4;
+  }
+}
+function updateSplash(dt) {
+  for (let k = 0; k < SPN; k++) {
+    if (spLife[k] <= 0) { spPos[k * 3 + 1] = -50; continue; }
+    spLife[k] -= dt;
+    spVel[k * 3 + 1] -= 9 * dt;
+    spPos[k * 3] += spVel[k * 3] * dt; spPos[k * 3 + 1] += spVel[k * 3 + 1] * dt; spPos[k * 3 + 2] += spVel[k * 3 + 2] * dt;
+    if (spPos[k * 3 + 1] < 0) spLife[k] = 0;
+  }
+  spGeo.attributes.position.needsUpdate = true;
+}
+// wakes
+function makeWake() {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.2, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.02; scene.add(m); return m;
+}
+const wakeP = makeWake(), wakeR = makeWake();
+
+// ---------- game state ----------
+const RACES = [
+  { len: 150, base: 0.72, sprint: 0.64, sprintAt: 0.7, q: 0.88 },
+  { len: 200, base: 0.58, sprint: 0.48, sprintAt: 0.7, q: 0.97 },
+  { len: 250, base: 0.55, sprint: 0.46, sprintAt: 0.7, q: 1.0 },
+];
+const POWER = 2.9, DRAG = 0.8, E_MIN = 0.36, E_MAX = 1.3;
+let mode = 'title', modeT = 0, raceIdx = 0, totalTime = 0;
+let st = null;
+function newRace(i) {
+  const c = RACES[i];
+  buildCourse(c.len);
+  st = {
+    c, t: 0, started: false, finished: false,
+    p: { z: 0, v: 0, E: 0.85, last: -9, stam: 1, combo: 0, imp: 0, impT: 0, confused: 0, strokes: 0, finishT: null, phaseStart: -9, clashT: -9 },
+    r: { z: 0, v: 0, E: 0.85, last: -9, imp: 0, impT: 0, strokes: 0, finishT: null, phaseStart: -9 },
+    count: 3.2,
+  };
+  P.g.position.z = 0; R.g.position.z = 0;
+}
+
+const $ = (id) => document.getElementById(id);
+const hud = $('hud'), drumArea = $('drumArea'), judgeEl = $('judge'), comboEl = $('combo'), hintEl = $('hint'), bigEl = $('big');
+$('tTitle').textContent = T.title; $('tSub').textContent = T.sub; $('tHow').innerHTML = T.how; $('tTap').textContent = T.tap;
+$('stamLbl').textContent = T.stam;
+const ringCv = $('ring'), rc = ringCv.getContext('2d');
+let judgeT = 0, hintT = 0, bigT = 0, drumKick = 0;
+function showJudge(txt, color) { judgeEl.textContent = txt; judgeEl.style.color = color; judgeT = 0.6; }
+function showHint(txt, sec = 3) { hintEl.textContent = txt; hintEl.style.opacity = 1; hintT = sec; }
+function showBig(txt, sec = 0.8, color = '#fff') { bigEl.textContent = txt; bigEl.style.color = color; bigT = sec; }
+function setPanel(id) { for (const p of ['title', 'intro', 'result']) $(p).style.display = p === id ? 'flex' : 'none'; }
+
+function setMode(m) {
+  mode = m; modeT = 0;
+  const playing = m === 'count' || m === 'race' || m === 'finish';
+  hud.style.display = playing ? 'block' : 'none';
+  drumArea.style.display = playing ? 'block' : 'none';
+  if (!playing) { judgeEl.style.opacity = 0; comboEl.textContent = ''; hintEl.style.opacity = 0; }
+}
+function showIntro() {
+  const c = RACES[raceIdx];
+  newRace(raceIdx);
+  $('intro').innerHTML = `<div class="line">${T.race(raceIdx + 1)} ${T.of}</div><div class="res">${T.len(c.len)}</div>` +
+    `<div class="line" style="color:#ff9d8a;font-weight:800">${T.you}</div><div class="line">${T.vs}</div><div class="line" style="color:#8fd0ff;font-weight:800">${T.boats[raceIdx]}</div>` +
+    `<div class="how" style="margin-top:12px">${T.riv[raceIdx]}</div><div class="tap">${T.intro}</div>`;
+  setPanel('intro'); setMode('intro');
+}
+function startCount() {
+  setPanel(null); setMode('count'); st.count = 3.0; signal('start');
+  $('race').textContent = `${T.race(raceIdx + 1)} ${T.of}`;
+}
+
+// ---------- stroke logic ----------
+function playerHit() {
+  const p = st.p, now = st.t;
+  drumKick = 1; drum(1, 0, 1);
+  if (mode !== 'race') return;
+  if (p.strokes === 0 || now - p.last > 2.2) {
+    // first stroke or after long pause: rowers just start
+    doStroke(p, 0.9, P, 0); p.E = Math.min(p.E, 0.85); p.last = now; p.strokes++;
+    showJudge(T.perfect, '#fff');
+    return;
+  }
+  const I = now - p.last, r = I / p.E;
+  let q, label, color, adapt;
+  if (r < 0.78 || I < E_MIN * 0.92) {
+    // clash
+    q = 0; label = r < 0.78 ? T.clash : T.tooFast; color = '#ff5544';
+    p.combo = 0; p.confused = 0.5; p.clashT = now; clack();
+    p.v *= 0.82; p.last = now; p.phaseStart = now; // oars reset clumsily
+    p.E = Math.max(E_MIN, p.E * 0.7 + I * 0.3); // rowers try to follow the new beat
+    showJudge(label, color);
+    if (!st.clashHint) { st.clashHint = true; showHint(T.hintClash, 3); }
+    if (navigator.vibrate) try { navigator.vibrate(40); } catch (e) {}
+    return;
+  }
+  if (r < 0.93) { q = 0.88; label = T.early; color = '#ffd54a'; adapt = 0.6; p.combo++; }
+  else if (r <= 1.07) { q = 1.0; label = T.perfect; color = '#7dff8a'; adapt = 0.3; p.combo++; }
+  else if (r <= 1.35) { q = 0.85; label = T.late; color = '#8fd0ff'; adapt = 0.6; p.combo++; }
+  else { q = 0.6; label = T.wait; color = '#cccccc'; adapt = 0.5; p.combo = 0; }
+  p.E = Math.max(E_MIN, Math.min(E_MAX, p.E * (1 - adapt) + I * adapt));
+  const bonus = p.combo >= 8 ? 1.1 : 1;
+  if (p.combo === 8) { showBig(T.sorroi, 1.1, '#ffe27a'); chime([660, 880], 0.1, 'triangle', 0.12); }
+  doStroke(p, q * bonus, P, I);
+  p.last = now; p.strokes++;
+  showJudge(label, color);
+}
+function doStroke(b, q, boat, I) {
+  // stamina cost depends on tempo
+  let pow = 1;
+  if (b === st.p) {
+    const ii = I || b.E;
+    b.stam = Math.max(0, b.stam - 0.018 * Math.pow(0.6 / Math.max(0.3, ii), 3) * (st.spurt ? 0.5 : 1));
+    pow = b.stam > 0.3 ? 1 : 0.45 + 0.55 * (b.stam / 0.3);
+    if (b.stam < 0.12 && !st.tiredHint) { st.tiredHint = true; showHint(T.hintTired, 3.5); }
+  }
+  b.imp = POWER * q * pow; b.impT = 0.22; b.phaseStart = st.t;
+  const x = boat.g.position.x, z = boat.g.position.z;
+  const isP = boat === P;
+  splash(isP ? 0.9 : 0.35, isP ? -0.3 : 0.6);
+  if (isP) for (const rw of boat.rowers) emitSplash(x + rw.side * 2.3, z + rw.z, 3, 0.6 + q * 0.6);
+}
+
+// rival AI
+function rivalUpdate() {
+  const r = st.r, c = st.c, now = st.t;
+  const frac = r.z / c.len;
+  let target = frac > c.sprintAt ? c.sprint : c.base;
+  // ramp from start
+  if (r.strokes < 6) target = 0.85 + (target - 0.85) * (r.strokes / 6);
+  if (r.E === undefined) r.E = 0.85;
+  r.E = target;
+  if (now - r.last >= r.E) {
+    if (r.strokes === 0) r.last = now; else r.last += r.E;
+    doStroke(r, c.q * (0.97 + Math.random() * 0.06), R, r.E);
+    r.strokes++;
+    drum(Math.abs(st.p.z - r.z) < 5 ? 0.75 : 0.38, 0.75, 1.18);
+  }
+}
+
+// oar animation: phase 0..1 from last stroke; pull in first ~35% of E
+function animRowers(boat, b, now) {
+  const E = b.E || 0.85;
+  let ph = (now - b.phaseStart) / E;
+  const confused = b === st.p && now - st.p.clashT < 0.6;
+  for (let i = 0; i < boat.rowers.length; i++) {
+    const rw = boat.rowers[i];
+    let a, dip; // a: oar sweep angle (+ forward), dip: blade in water
+    if (ph < 0) { a = 0.7; dip = 0; }
+    else if (ph < 0.35) { const k = ph / 0.35; a = 0.7 - 1.4 * (k * k * (3 - 2 * k)); dip = 1; }
+    else if (ph < 1) { const k = (ph - 0.35) / 0.65; a = -0.7 + 1.4 * (k * k * (3 - 2 * k)); dip = 0; }
+    else { a = 0.7; dip = 0; }
+    if (confused) a += Math.sin(now * 40 + i * 1.7) * 0.4;
+    rw.pivot.rotation.x = -a * 0.9;
+    rw.oar.rotation.z = rw.side * (dip ? 0.95 : 0.7);
+    rw.body.rotation.x = -a * 0.35;
+  }
+}
+
+// ---------- input ----------
+let downAt = 0;
+addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  initAudio();
+  if (mode === 'title') { raceIdx = 0; totalTime = 0; showIntro(); chime([523, 659], 0.1); return; }
+  if (mode === 'intro') { if (modeT > 0.6) startCount(); return; }
+  if (mode === 'result') {
+    if (modeT < 1.3) return;
+    if (st.won && raceIdx < 2) { raceIdx++; showIntro(); }
+    else if (st.won) { raceIdx = 0; totalTime = 0; showIntro(); }
+    else { showIntro(); }
+    return;
+  }
+  if (mode === 'count') { drumKick = 1; drum(0.6); return; }
+  if (mode === 'race') playerHit();
+}, { passive: false });
+
+// ---------- HUD ----------
+function drawRing() {
+  const W = 300, H = 300, cx = 150, cy = 150;
+  rc.clearRect(0, 0, W, H);
+  const p = st.p, now = st.t;
+  const k = 1 + drumKick * 0.12;
+  // guide ring: progress to expected catch
+  if (mode === 'race' && p.strokes > 0) {
+    const ph = (now - p.last) / p.E;
+    const lo = 0.78, pf0 = 0.93, pf1 = 1.07;
+    const A = (x) => -Math.PI / 2 + Math.min(x, 1.4) / 1.4 * Math.PI * 2;
+    rc.lineWidth = 16;
+    rc.strokeStyle = 'rgba(0,0,0,.35)'; rc.beginPath(); rc.arc(cx, cy, 126, 0, Math.PI * 2); rc.stroke();
+    rc.strokeStyle = 'rgba(255,80,60,.45)'; rc.beginPath(); rc.arc(cx, cy, 126, A(0), A(lo)); rc.stroke();
+    rc.strokeStyle = 'rgba(255,213,74,.75)'; rc.beginPath(); rc.arc(cx, cy, 126, A(lo), A(pf0)); rc.stroke();
+    rc.strokeStyle = 'rgba(125,255,138,.9)'; rc.beginPath(); rc.arc(cx, cy, 126, A(pf0), A(pf1)); rc.stroke();
+    rc.strokeStyle = 'rgba(143,208,255,.6)'; rc.beginPath(); rc.arc(cx, cy, 126, A(pf1), A(1.35)); rc.stroke();
+    // needle
+    const ang = A(ph);
+    rc.strokeStyle = '#fff'; rc.lineWidth = 6; rc.lineCap = 'round';
+    rc.beginPath(); rc.moveTo(cx + Math.cos(ang) * 104, cy + Math.sin(ang) * 104); rc.lineTo(cx + Math.cos(ang) * 146, cy + Math.sin(ang) * 146); rc.stroke();
+  }
+  // drum
+  rc.save(); rc.translate(cx, cy); rc.scale(k, k);
+  rc.fillStyle = '#7a2414'; rc.beginPath(); rc.arc(0, 6, 88, 0, Math.PI * 2); rc.fill();
+  const gr = rc.createRadialGradient(-20, -20, 10, 0, 0, 86);
+  gr.addColorStop(0, '#fff6dc'); gr.addColorStop(1, '#e2c995');
+  rc.fillStyle = gr; rc.beginPath(); rc.arc(0, 0, 84, 0, Math.PI * 2); rc.fill();
+  rc.strokeStyle = '#a8321e'; rc.lineWidth = 8; rc.stroke();
+  // tomoe-ish mark
+  rc.fillStyle = 'rgba(168,50,30,.85)';
+  for (let i = 0; i < 3; i++) { rc.rotate(Math.PI * 2 / 3); rc.beginPath(); rc.arc(0, -26, 16, 0, Math.PI * 2); rc.fill(); }
+  rc.restore();
+}
+function fmt(s) { return s.toFixed(2); }
+function updateHUD() {
+  const p = st.p, c = st.c;
+  const remain = Math.max(0, c.len - p.z);
+  $('dist').textContent = `${remain.toFixed(0)}${T.m}`;
+  $('mkP').style.left = `${Math.min(100, p.z / c.len * 100)}%`;
+  $('mkR').style.left = `${Math.min(100, st.r.z / c.len * 100)}%`;
+  const spm = Math.round(60 / p.E);
+  $('tempo').textContent = T.tempo(spm);
+  const gd = p.z - st.r.z, ge = $('gap');
+  if (st.pulled) { ge.textContent = T.pulled; ge.style.color = (st.t * 4 | 0) % 2 ? '#ff7a5c' : '#fff'; }
+  else { ge.textContent = T.gapL(gd); ge.style.color = gd >= 0 ? '#ffdf5e' : '#8fd0ff'; }
+  const sIn = $('stamIn');
+  sIn.style.width = `${p.stam * 100}%`;
+  sIn.style.background = p.stam < 0.3 ? '#ff6a4a' : 'linear-gradient(90deg,#ffd54a,#7be36b)';
+  comboEl.textContent = p.combo >= 3 ? (p.combo >= 8 ? '🔥 ' : '') + T.combo(p.combo) : '';
+}
+
+// ---------- results ----------
+function finishRace() {
+  const p = st.p, r = st.r;
+  const pt = p.finishT, rt = r.finishT ?? (st.t + (st.c.len - r.z) / Math.max(0.5, r.v));
+  st.won = pt <= rt;
+  const gap = Math.abs(rt - pt);
+  signal('end', { score: Math.round(p.z) + (st.won ? 1000 * (raceIdx + 1) : 0) });
+  let html = `<div class="line">${T.race(raceIdx + 1)} ${T.of}</div><div class="res" style="color:${st.won ? '#ffdf5e' : '#8fd0ff'}">${st.won ? T.win : T.lose}</div>`;
+  html += `<div class="line">${T.time(fmt(pt))}</div><div class="line">${T.gap(fmt(gap), st.won)}</div>`;
+  if (st.won) {
+    totalTime += pt;
+    if (raceIdx === 2) {
+      const isBest = save.best == null || totalTime < save.best;
+      if (isBest) save.best = +totalTime.toFixed(2);
+      save.champs = (save.champs || 0) + 1; doSave();
+      html = `<div class="res" style="color:#ffdf5e">🏆</div><div class="res" style="font-size:34px;color:#ffdf5e">${T.champ}</div>` +
+        `<div class="line">${T.total(fmt(totalTime))}</div>` + (isBest ? `<div class="line best">${T.newBest}</div>` : `<div class="line best">${T.best(fmt(save.best))}</div>`) +
+        `<div class="tap">${T.again}</div>`;
+      cheer(); chime([523, 659, 784, 1047], 0.14);
+    } else { html += `<div class="tap">${T.next}</div>`; cheer(); chime([523, 659, 784], 0.12); }
+  } else {
+    html += (save.best != null ? `<div class="line best">${T.best(fmt(save.best))}</div>` : '') + `<div class="tap">${T.again}</div>`;
+    chime([392, 330, 262], 0.16, 'sine', 0.15);
+  }
+  $('result').innerHTML = html;
+  setPanel('result'); setMode('result');
+}
+
+// ---------- loop ----------
+function resize() {
+  const w = innerWidth || 1, h = innerHeight || 1;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+newRace(0);
+setPanel('title');
+let lastT = performance.now(), camZ = 0, camShake = 0;
+function step(b, dt) {
+  if (b.impT > 0) { const k = Math.min(dt, b.impT); b.v += b.imp * (k / 0.22); b.impT -= k; }
+  b.v -= b.v * DRAG * dt;
+  if (b.v < 0) b.v = 0;
+  b.z += b.v * dt;
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  let dt = Math.min(0.05, Math.max(0, (now - lastT) / 1000)); lastT = now;
+  modeT += dt;
+  if (st) {
+    if (mode === 'count') {
+      const prev = Math.ceil(st.count);
+      st.count -= dt;
+      const cur = Math.ceil(st.count);
+      if (cur !== prev && cur > 0) { showBig(String(cur), 0.7); chime([440], 0.1, 'sine', 0.15); }
+      if (st.count <= 0) { setMode('race'); showBig(T.go, 0.8, '#ffdf5e'); gong(); showHint(T.hint0, 3.5); st.t = 0; st.p.last = -9; st.r.last = 0; }
+    } else if (mode === 'race' || mode === 'finish') {
+      st.t += dt;
+      const p = st.p, r = st.r;
+      // stamina recovers
+      p.stam = Math.min(1, p.stam + 0.02 * dt);
+      if (r.finishT == null) rivalUpdate();
+      // side by side: the rival drum pulls your rowers toward its tempo
+      st.pulled = mode === 'race' && r.finishT == null && p.strokes > 2 && Math.abs(p.z - r.z) < 5 && Math.abs(r.E - p.E) > 0.02;
+      if (st.pulled) {
+        p.E += (r.E - p.E) * Math.min(1, 0.45 * dt);
+        if (!st.pullHint) { st.pullHint = true; showHint(T.hintPull, 3.5); }
+      }
+      if (!st.spurt && mode === 'race' && st.c.len - p.z <= 50) { st.spurt = true; showBig(T.spurt, 1.2, '#ffdf5e'); cheer(); showHint(T.hintSpurt, 3); }
+      step(p, dt); step(r, dt);
+      if (p.finishT == null && p.z >= st.c.len) { p.finishT = st.t - (p.z - st.c.len) / Math.max(0.1, p.v); }
+      if (r.finishT == null && r.z >= st.c.len) { r.finishT = st.t - (r.z - st.c.len) / Math.max(0.1, r.v); }
+      if (p.finishT != null && mode === 'race') { setMode('finish'); st.finAt = st.t; showBig(p.finishT <= (r.finishT ?? 1e9) ? T.win : T.lose, 1.2, '#ffdf5e'); }
+      if (mode === 'finish') { p.imp = 0; if (st.t - st.finAt > 1.4) finishRace(); }
+    }
+    P.g.position.z = -st.p.z; R.g.position.z = -st.r.z;
+    animRowers(P, st.p, st.t); animRowers(R, st.r, st.t);
+    // bob
+    P.g.position.y = Math.sin(st.t * 2.2) * 0.04; R.g.position.y = Math.sin(st.t * 2.0 + 1) * 0.04;
+    P.g.rotation.x = -st.p.v * 0.004; R.g.rotation.x = -st.r.v * 0.004;
+    wakeP.position.set(LANE_P, 0.02, -st.p.z + 10.5); wakeP.material.opacity = Math.min(0.22, st.p.v * 0.03);
+    wakeR.position.set(LANE_R, 0.02, -st.r.z + 10.5); wakeR.material.opacity = Math.min(0.22, st.r.v * 0.03);
+    // drummer arm
+    P.arm.rotation.x = -drumKick * 1.6;
+    // camera
+    const targetZ = -st.p.z;
+    camZ += (targetZ - camZ) * Math.min(1, dt * 6);
+    const sp = st.p.v;
+    camShake = Math.max(0, camShake - dt * 3);
+    const surge = st.p.impT > 0 ? Math.sin((1 - st.p.impT / 0.22) * Math.PI) * 0.35 : 0;
+    camera.position.set(-0.8, 7.2 + sp * 0.05, camZ + 9.5 + sp * 0.18 + surge);
+    camera.lookAt(-0.3, 0, camZ - 7);
+    camera.fov = 55 + Math.min(10, sp * 1.1); camera.updateProjectionMatrix();
+    if (mode === 'title' || mode === 'intro' || mode === 'result') {
+      const a = modeT * 0.25;
+      camera.position.set(Math.sin(a) * 12, 5.5, Math.cos(a) * 12 + camZ - 2);
+      camera.lookAt(0, 0.6, camZ - 2);
+      st.t += dt; st.p.phaseStart = st.t - ((st.t * 1.2) % 1) * 0.85; st.r.phaseStart = st.p.phaseStart - 0.3;
+    }
+    if (mode === 'race' || mode === 'finish' || mode === 'count') updateHUD();
+  }
+  updateSplash(dt);
+  drumKick = Math.max(0, drumKick - dt * 7);
+  if (judgeT > 0) { judgeT -= dt; judgeEl.style.opacity = Math.min(1, judgeT / 0.25); judgeEl.style.transform = `scale(${1 + Math.max(0, judgeT - 0.45) * 1.5})`; } else judgeEl.style.opacity = 0;
+  if (hintT > 0) { hintT -= dt; if (hintT <= 0) hintEl.style.opacity = 0; }
+  if (bigT > 0) { bigT -= dt; bigEl.style.opacity = Math.min(1, bigT / 0.3); } else bigEl.style.opacity = 0;
+  if (drumArea.style.display !== 'none' && st) drawRing();
+  wTex.offset.y = (now / 1000) * 0.02;
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
