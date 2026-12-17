@@ -1,11 +1,12 @@
-# 評価データベース（Supabase 無料プラン）が「7日以上使われていない」と判断されて一時停止しないように、
-# 2日おきに評価の集計（get_scores）を1回読み出す。読み出すだけで、データは変えない。
+# 評価データベース（Supabase 無料プラン）が「使われていない」と判断されて一時停止しないように、
+# 1日4回、評価の集計（get_scores）を数回読み出す。読み出すだけで、データは変えない。
+# Supabase の説明では「1週間のあいだ、毎日数回の問い合わせ」が必要。2日おき1回では足りず止められた（2026-12-17）。
 # 鍵はサイトでも公開している publishable key（assets/config.js と同じ。読み書きは関数経由に限られている）。
 name: Keep Supabase active
 
 on:
   schedule:
-    - cron: '17 3 */2 * *'   # 2日おき 12:17 JST
+    - cron: '17 */6 * * *'   # 6時間おき（JST 3:17 / 9:17 / 15:17 / 21:17）
   workflow_dispatch:
 
 permissions: {}
@@ -14,12 +15,17 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
-      - name: Read the rating totals once
+      - name: Read the rating totals a few times
         run: |
-          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
-            'https://ahvcfjotopdurxbvflvk.supabase.co/rest/v1/rpc/get_scores' \
-            -H 'apikey: sb_publishable_HWnREwYAHuR2415wwS2vQA_oflvA2vd' \
-            -H 'Content-Type: application/json' -d '{}')
-          echo "get_scores: $code"
-          # 一時停止中などで読めないときは失敗にして、GitHub からの通知で気づけるようにする
-          test "$code" = "200"
+          ok=0
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+              'https://ahvcfjotopdurxbvflvk.supabase.co/rest/v1/rpc/get_scores' \
+              -H 'apikey: sb_publishable_HWnREwYAHuR2415wwS2vQA_oflvA2vd' \
+              -H 'Content-Type: application/json' -d '{}' || true)
+            echo "get_scores #$i: $code"
+            [ "$code" = "200" ] && ok=$((ok+1))
+            sleep 20
+          done
+          # 一時停止中などで1回も読めないときは失敗にして、GitHub からの通知で気づけるようにする
+          test "$ok" -gt 0
