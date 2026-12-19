@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>サッ！テーブルクロス引き</title>
+<style>
+html, body, canvas, * { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+html, body { overscroll-behavior: none; margin: 0; width: 100%; height: 100%; overflow: hidden; background: #1d1410; color: #fff;
+  font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+#c { position: fixed; left: 0; top: 0; width: 100vw; height: 100dvh; display: block; }
+#vig { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 45%, rgba(0,0,0,.55) 100%); }
+#hud { position: fixed; left: 0; right: 0; top: 0; padding: 10px 14px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; text-shadow: 0 2px 4px rgba(0,0,0,.7); }
+#sc { font-size: 26px; font-weight: 800; }
+#rt { font-size: 15px; font-weight: 700; text-align: right; line-height: 1.5; }
+#lv { color: #ff6b6b; letter-spacing: 2px; font-size: 18px; }
+#cb { color: #ffd45e; font-size: 14px; min-height: 20px; }
+#msg { position: fixed; left: 0; right: 0; top: 13%; text-align: center; pointer-events: none; opacity: 0; transform: scale(.6); transition: opacity .18s, transform .25s cubic-bezier(.2,1.6,.4,1); text-shadow: 0 3px 8px rgba(0,0,0,.8); padding: 0 10px; }
+#msg.on { opacity: 1; transform: scale(1); }
+#m1 { font-size: 40px; font-weight: 900; color: #ffe27a; white-space: nowrap; }
+#m2 { font-size: 22px; font-weight: 800; margin-top: 2px; }
+#m3 { font-size: 15px; font-weight: 600; margin-top: 4px; color: #e9dccb; }
+#hint { position: fixed; left: 0; right: 0; bottom: 9%; text-align: center; font-size: 17px; font-weight: 700; pointer-events: none; opacity: 0; transition: opacity .4s; text-shadow: 0 2px 6px rgba(0,0,0,.9); }
+#hint.on { opacity: 1; }
+#arw { display: block; font-size: 30px; line-height: 1; margin-top: 6px; color: #ffe27a; animation: dn .8s infinite; }
+@keyframes dn { 0% { transform: translateY(-8px); opacity: .3; } 60% { transform: translateY(10px); opacity: 1; } 100% { transform: translateY(14px); opacity: 0; } }
+#ov { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; background: rgba(18,10,6,.62); padding: 0 18px; pointer-events: none; }
+#ov.off { display: none; }
+#t1 { font-size: 34px; font-weight: 900; margin: 0 0 14px; color: #ffe27a; text-shadow: 0 4px 10px rgba(0,0,0,.8); white-space: nowrap; }
+#t2 { font-size: 17px; line-height: 1.7; margin: 0 0 6px; font-weight: 600; }
+#t3 { font-size: 15px; margin: 0; color: #e9dccb; line-height: 1.6; }
+#tap { font-size: 18px; margin-top: 34px; font-weight: 800; animation: bl 1.2s infinite; }
+@keyframes bl { 50% { opacity: .35; } }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="vig"></div>
+<div id="hud"><div id="sc">0</div><div id="rt"><div><span id="rd"></span> <span id="lv"></span></div><div id="cb"></div></div></div>
+<div id="msg"><div id="m1"></div><div id="m2"></div><div id="m3"></div></div>
+<div id="hint"><span id="ht"></span><span id="arw">▼</span></div>
+<div id="ov"><h1 id="t1"></h1><p id="t2"></p><p id="t3"></p><p id="tap"></p></div>
+<script src="../../lib/three-0.186.1.min.js"></script>
+<script src="../../lib/cannon-es-0.20.0.min.js"></script>
+<script>
+'use strict';
+const LANG = new URLSearchParams(location.search).get('lang') || (/^ja/i.test(navigator.language) ? 'ja' : 'en');
+const TXT = {
+  ja: { title: 'サッ！テーブルクロス引き', how1: 'クロスをつかんで<br>いっきに引きぬこう', how2: '上下左右 どの向きにも引ける<br>倒れやすい物から遠い側へ！', tap: 'タップでスタート',
+    hint: 'つかんで いっきに下へ！', hint2: 'どの向きにも引ける。グラスから遠い側へ！', round: 'ラウンド', god: '神業！', nice: 'おみごと！', safe: 'セーフ！', barely: 'ぎりぎり…', crash: 'ガシャーン！',
+    broke: (n) => `${n}こ ダメにした`, slide: (v) => `ズレ ${v}cm`, speed: (v) => `秒速 ${v}m`, combo: (n) => `連続成功 ×${n}`, twice: 'つかみ直し −50%',
+    over: 'おひらき', best: 'ベスト', newbest: 'ベスト更新！', again: 'タップでもう一度', rounds: (n) => `${n}ラウンド成功`, slow: 'もっと速く！' },
+  en: { title: 'Whoosh! Tablecloth', how1: 'Grab the cloth and<br>yank it off in one go', how2: 'Pull in any direction:<br>away from the wobbly ones!', tap: 'Tap to start',
+    hint: 'Grab and yank down!', hint2: 'Pull any way: away from the glasses!', round: 'Round', god: 'Flawless!', nice: 'Nice!', safe: 'Safe!', barely: 'Barely…', crash: 'CRASH!',
+    broke: (n) => `${n} ruined`, slide: (v) => `Slip ${v}cm`, speed: (v) => `${v} m/s`, combo: (n) => `Streak ×${n}`, twice: 'Re-grab −50%',
+    over: 'Party over', best: 'Best', newbest: 'New best!', again: 'Tap to play again', rounds: (n) => `${n} clean rounds`, slow: 'Faster!' }
+};
+const L = TXT[LANG] || TXT.en;
+const $ = (id) => document.getElementById(id);
+const signal = (type, data = {}) => { try { parent.postMessage({ agf: type, ...data }, '*'); } catch (e) {} };
+for (const t of ['contextmenu', 'selectstart', 'gesturestart']) addEventListener(t, (e) => e.preventDefault(), { passive: false });
+
+// ---------- 保存 ----------
+let best = 0;
+addEventListener('message', (e) => { if (e.data && e.data.agf === 'loaded' && e.data.data && e.data.data.best > best) { best = e.data.data.best | 0; } });
+try { parent.postMessage({ agf: 'load' }, '*'); } catch (e) {}
+
+// ---------- 音 ----------
+let AC = null, master = null, nbuf = null;
+function initAudio() {
+  try {
+    if (!AC) {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      master = AC.createGain(); master.gain.value = 0.55; master.connect(AC.destination);
+      nbuf = AC.createBuffer(1, AC.sampleRate, AC.sampleRate);
+      const d = nbuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (AC.state !== 'running') AC.resume();
+  } catch (e) { AC = null; }
+}
+function noise(dur, f0, f1, vol, type = 'bandpass', q = 1, delay = 0) {
+  if (!AC) return;
+  try {
+    const t = AC.currentTime + delay, s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+    s.buffer = nbuf; s.loop = true; f.type = type; f.Q.value = q;
+    f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(0.02, dur * 0.3)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(master); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
+  } catch (e) {}
+}
+function tone(f0, dur, vol, type = 'sine', delay = 0, f1 = 0) {
+  if (!AC) return;
+  try {
+    const t = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
+  } catch (e) {}
+}
+let lastClink = 0;
+function clink(v, glass) {
+  const now = performance.now(); if (now - lastClink < 45) return; lastClink = now;
+  const f = glass ? 2400 + Math.random() * 2200 : 900 + Math.random() * 700, vol = Math.min(0.16, 0.03 + v * 0.07);
+  tone(f, glass ? 0.35 : 0.12, vol); tone(f * 2.76, glass ? 0.2 : 0.06, vol * 0.5);
+}
+function shatterSnd() {
+  noise(0.45, 5000, 1500, 0.42, 'highpass', 0.7);
+  for (let i = 0; i < 7; i++) tone(1800 + Math.random() * 4000, 0.25, 0.07, 'sine', Math.random() * 0.25);
+  tone(140, 0.2, 0.3, 'sine', 0, 60);
+}
+function thud() { tone(120, 0.16, 0.3, 'sine', 0, 55); noise(0.08, 500, 200, 0.2, 'lowpass'); }
+function whoosh(sp) { const k = Math.min(1, sp / 7); noise(0.32, 500 + k * 500, 2600 + k * 2600, 0.3 + k * 0.3, 'bandpass', 0.9); }
+function tada(big) {
+  const ns = big ? [523, 659, 784, 1047, 1319] : [523, 659, 784];
+  ns.forEach((f, i) => { tone(f, 0.5, 0.11, 'triangle', i * 0.07); tone(f * 2, 0.3, 0.04, 'sine', i * 0.07); });
+  noise(big ? 1.1 : 0.6, 8000, 5000, big ? 0.16 : 0.1, 'highpass', 0.5, 0.02);
+}
+function sad() { tone(330, 0.3, 0.13, 'sawtooth', 0.25, 247); tone(247, 0.5, 0.13, 'sawtooth', 0.55, 150); }
+let rollAt = 0;
+function drumRoll(now) { if (now < rollAt) return; rollAt = now + 52; noise(0.045, 1900, 1200, 0.1, 'bandpass', 0.8); tone(190, 0.04, 0.05, 'triangle'); }
+
+// ---------- three ----------
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x21160f);
+scene.fog = new THREE.Fog(0x21160f, 3.2, 6.5);
+const camera = new THREE.PerspectiveCamera(50, 0.5625, 0.05, 20);
+const CAM0 = new THREE.Vector3(0, 1.02, 1.5), LOOK = new THREE.Vector3(0, -0.13, 0.1);
+let W = 0, H = 0;
+function resize() {
+  W = innerWidth; H = innerHeight; if (W < 2 || H < 2) return;
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.setSize(W, H, false);
+  const asp = W / H; camera.aspect = asp;
+  const v = 2 * Math.atan(Math.tan(15.8 * Math.PI / 180) / asp) * 180 / Math.PI;
+  camera.fov = Math.max(34, Math.min(72, v)); camera.updateProjectionMatrix();
+  const s = Math.min(1, W / 360);
+  $('t1').style.fontSize = Math.max(20, Math.min(36, (W - 36) / (L.title.length * (LANG === 'ja' ? 1.02 : 0.6)))) + 'px';
+  $('m1').style.fontSize = Math.round(40 * s) + 'px';
+}
+addEventListener('resize', resize);
+
+scene.add(new THREE.HemisphereLight(0xfff0dd, 0x3a2416, 1.25));
+const sun = new THREE.DirectionalLight(0xfff2dc, 3.1);
+sun.position.set(0.9, 2.4, 1.3); sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -1, right: 1, top: 1, bottom: -1, near: 0.5, far: 5 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.01;
+scene.add(sun);
+const warm = new THREE.PointLight(0xffb35c, 2.2, 3.2); warm.position.set(-0.7, 0.9, 0.4); scene.add(warm);
+
+const FLOOR_Y = -0.74, TX = 0.4, TZ = 0.45;
+{
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.MeshStandardMaterial({ color: 0x5b3c27, roughness: 0.85 }));
+  fl.rotation.x = -Math.PI / 2; fl.position.y = FLOOR_Y; fl.receiveShadow = true; scene.add(fl);
+  const wood = new THREE.MeshStandardMaterial({ color: 0x8a5a36, roughness: 0.55 });
+  const top = new THREE.Mesh(new THREE.BoxGeometry(TX * 2 - 0.02, 0.04, TZ * 2 - 0.02), wood); top.position.y = -0.0205; top.castShadow = true; top.receiveShadow = true; scene.add(top);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.7, 0.05), wood); leg.position.set(sx * (TX - 0.05), -0.39, sz * (TZ - 0.05)); leg.castShadow = true; scene.add(leg);
+  }
+}
+
+// ---------- クロス ----------
+const OV = 0.1, CHX = TX + OV, CHZ = TZ + OV, SX = 20, SZ = 22;
+const clothGeo = new THREE.PlaneGeometry(CHX * 2, CHZ * 2, SX, SZ);
+const cpos = clothGeo.attributes.position;
+const cbx = [], cbz = [];
+for (let iz = 0; iz <= SZ; iz++) for (let ix = 0; ix <= SX; ix++) { cbx.push(-CHX + 2 * CHX * ix / SX); cbz.push(-CHZ + 2 * CHZ * iz / SZ); }
+const clothTex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 7); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+function paintCloth(i) {
+  const pal = [['#fbf6ee', '#d8443c'], ['#f4f8ff', '#3f73c9'], ['#fffbe6', '#2f9a5c'], ['#fff3f6', '#c2459a'], ['#fdf5e0', '#d98a1c'], ['#f1f1f4', '#3a3a48']][i % 6];
+  const g = clothTex.image.getContext('2d');
+  g.fillStyle = pal[0]; g.fillRect(0, 0, 128, 128);
+  g.globalAlpha = 0.5; g.fillStyle = pal[1]; g.fillRect(0, 0, 64, 128); g.fillRect(0, 0, 128, 64); g.globalAlpha = 1;
+  clothTex.needsUpdate = true;
+}
+const cloth = new THREE.Mesh(clothGeo, new THREE.MeshStandardMaterial({ map: clothTex, side: THREE.DoubleSide, roughness: 0.92 }));
+cloth.receiveShadow = true; cloth.frustumCulled = false; scene.add(cloth);
+let cz = 0, cx = 0, cvz = 0, cvx = 0, vcx = 0, vcz = 0, clothGone = false, clothFall = 0, clothFallV = 0, pullBlend = 0, clothT = 0, pdx = 0, pdz = 1;
+function updateCloth() {
+  const sp = Math.min(1, Math.hypot(cvx, cvz) / 3);
+  for (let i = 0; i < cbx.length; i++) {
+    const bx = cbx[i], bz = cbz[i]; let x = bx + cx, z = bz + cz, y = 0.003;
+    const ex = x > TX ? x - TX : x < -TX ? x + TX : 0, ez = z > TZ ? z - TZ : z < -TZ ? z + TZ : 0;
+    const d = Math.abs(ex) + Math.abs(ez);
+    const rip = Math.sin((bx * pdx + bz * pdz) * 38 + clothT * 42) * 0.007 * sp;
+    if (d > 0) {
+      const al = pullBlend * Math.max(0, (ex * pdx + ez * pdz) / d);
+      y -= d * (0.95 - 0.5 * al) - rip * 2; const h = 0.2 + 0.7 * al;
+      const wob = Math.sin(d * 9 + (bx + bz) * 14) * 0.01 * (1 - al);
+      x = x - ex + ex * h + (ez ? wob : 0); z = z - ez + ez * h + (ex ? wob : 0);
+    } else y += rip;
+    cpos.setXYZ(i, x, y - clothFall, z);
+  }
+  cpos.needsUpdate = true; clothGeo.computeVertexNormals();
+}
+
+// ---------- 物理 ----------
+const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.82, 0) });
+world.allowSleep = true; world.solver.iterations = 14; world.solver.tolerance = 0.0005;
+const mTable = new CANNON.Material('t'), mItem = new CANNON.Material('i');
+world.addContactMaterial(new CANNON.ContactMaterial(mTable, mItem, { friction: 0, restitution: 0.02 }));
+world.addContactMaterial(new CANNON.ContactMaterial(mItem, mItem, { friction: 0.5, restitution: 0.03 }));
+const tableBody = new CANNON.Body({ mass: 0, material: mTable, shape: new CANNON.Box(new CANNON.Vec3(TX, 0.05, TZ)) });
+tableBody.position.set(0, -0.05, 0); world.addBody(tableBody);
+const MU_CLOTH = 0.75, MU_TABLE = 0.5, HSTEP = 1 / 120;
+const tmpV = new CANNON.Vec3(), tmpF = new CANNON.Vec3();
+const nCont = new Map();
+function applyFriction() {
+  nCont.clear();
+  const cs = world.contacts;
+  for (let i = 0; i < cs.length; i++) { const c = cs[i]; const b = c.bi === tableBody ? c.bj : c.bj === tableBody ? c.bi : null; if (b) nCont.set(b, (nCont.get(b) || 0) + 1); }
+  const clothMoving = !clothGone && (Math.abs(cvz) > 0.01 || Math.abs(cvx) > 0.01);
+  for (let i = 0; i < cs.length; i++) {
+    const c = cs[i]; let b, r;
+    if (c.bi === tableBody) { b = c.bj; r = c.rj; } else if (c.bj === tableBody) { b = c.bi; r = c.ri; } else continue;
+    const on = !clothGone && Math.abs(b.position.x + r.x - cx) < CHX && Math.abs(b.position.z + r.z - cz) < CHZ;
+    if (b.sleepState === CANNON.Body.SLEEPING) { if (on && clothMoving) b.wakeUp(); else continue; }
+    const n = nCont.get(b), ux = on ? cvx : 0, uz = on ? cvz : 0, mu = on ? MU_CLOTH : MU_TABLE;
+    b.angularVelocity.cross(r, tmpV);
+    const rx = b.velocity.x + tmpV.x - ux, rz = b.velocity.z + tmpV.z - uz;
+    const rl = Math.hypot(rx, rz); if (rl < 1e-5) continue;
+    const load = (b.mass + (b.userLoad || 0)) * 9.82 / n;
+    const need = (b.mass / n) * rl / HSTEP * 0.55, f = Math.min(need, mu * load);
+    tmpF.set(-rx / rl * f, 0, -rz / rl * f);
+    b.applyForce(tmpF, r);
+  }
+}
+
+// ---------- 食器 ----------
+const MAT = {
+  cer: new THREE.MeshStandardMaterial({ color: 0xfaf7f0, roughness: 0.28, side: THREE.DoubleSide }),
+  blue: new THREE.MeshStandardMaterial({ color: 0x4f86d9, roughness: 0.3, side: THREE.DoubleSide }),
+  red: new THREE.MeshStandardMaterial({ color: 0xe0564a, roughness: 0.3, side: THREE.DoubleSide }),
+  yel: new THREE.MeshStandardMaterial({ color: 0xf2c23e, roughness: 0.3, side: THREE.DoubleSide }),
+  glass: new THREE.MeshStandardMaterial({ color: 0xdff4ff, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false }),
+  bottle: new THREE.MeshStandardMaterial({ color: 0x1f7a45, roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.9 }),
+  gold: new THREE.MeshStandardMaterial({ color: 0xd9a938, roughness: 0.3, metalness: 0.85 }),
+  wax: new THREE.MeshStandardMaterial({ color: 0xfff4dc, roughness: 0.7 }),
+  flame: new THREE.MeshBasicMaterial({ color: 0xffc94a }),
+  juice: new THREE.MeshStandardMaterial({ color: 0xf59a2c, roughness: 0.3 }),
+  wine: new THREE.MeshStandardMaterial({ color: 0x8c1736, roughness: 0.25 }),
+  label: new THREE.MeshStandardMaterial({ color: 0xf6ecd0, roughness: 0.8 }),
+  ring: new THREE.MeshBasicMaterial({ color: 0xffe27a, transparent: true, opacity: 0.9, depthTest: false })
+};
+const lathe = (pts, seg = 20) => new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(p[0], p[1])), seg);
+const TYPES = {
+  plate: { r: 0.075, rt: 0.075, h: 0.018, com: 0.009, m: 0.45, val: 40, foot: 0.085, glass: false, col: 0xfaf7f0,
+    parts: () => [[lathe([[0, 0.004], [0.045, 0.004], [0.075, 0.016], [0.073, 0.019], [0.045, 0.008], [0, 0.008]], 28), ['cer', 'blue', 'cer', 'yel'][(Math.random() * 4) | 0]]] },
+  bowl: { r: 0.032, rt: 0.056, h: 0.05, com: 0.022, m: 0.35, val: 50, foot: 0.065, glass: false, col: 0xe0564a,
+    parts: () => [[lathe([[0, 0], [0.03, 0], [0.056, 0.05], [0.052, 0.05], [0.028, 0.007], [0, 0.007]], 24), Math.random() < 0.5 ? 'red' : 'blue']] },
+  mug: { r: 0.035, rt: 0.036, h: 0.08, com: 0.036, m: 0.32, val: 60, foot: 0.055, glass: false, col: 0xf2c23e,
+    parts: () => { const m = ['yel', 'red', 'blue', 'cer'][(Math.random() * 4) | 0]; const hd = new THREE.TorusGeometry(0.022, 0.006, 6, 12, Math.PI); hd.rotateZ(-Math.PI / 2); hd.translate(0.035, 0.042, 0);
+      return [[lathe([[0, 0], [0.034, 0], [0.036, 0.08], [0.031, 0.08], [0.029, 0.008], [0, 0.008]]), m], [hd, m]]; } },
+  glass: { r: 0.026, rt: 0.031, h: 0.1, com: 0.04, m: 0.25, val: 80, foot: 0.042, glass: true, col: 0xdff4ff,
+    parts: () => { const j = new THREE.CylinderGeometry(0.026, 0.023, 0.055, 14); j.translate(0, 0.036, 0);
+      return [[j, 'juice'], [lathe([[0, 0], [0.026, 0], [0.031, 0.1], [0.029, 0.1], [0.024, 0.007], [0, 0.007]]), 'glass']]; } },
+  bottle: { r: 0.035, rt: 0.035, h: 0.26, com: 0.1, m: 0.7, val: 110, foot: 0.048, glass: true, col: 0x1f7a45,
+    parts: () => { const lb = new THREE.CylinderGeometry(0.0355, 0.0355, 0.06, 16, 1, true); lb.translate(0, 0.08, 0);
+      return [[lathe([[0, 0], [0.035, 0], [0.035, 0.15], [0.013, 0.2], [0.013, 0.255], [0.015, 0.26], [0, 0.26]]), 'bottle'], [lb, 'label']]; } },
+  wine: { r: 0.031, rt: 0.031, h: 0.17, com: 0.1, m: 0.22, val: 130, foot: 0.046, glass: true, col: 0xdff4ff,
+    parts: () => [[lathe([[0, 0.09], [0.028, 0.105], [0.033, 0.125], [0, 0.125]], 16), 'wine'],
+      [lathe([[0, 0], [0.031, 0], [0.031, 0.004], [0.005, 0.01], [0.005, 0.08], [0.03, 0.1], [0.036, 0.125], [0.03, 0.17], [0.028, 0.17], [0.034, 0.125], [0.028, 0.103], [0, 0.085]]), 'glass']] },
+  candle: { r: 0.03, rt: 0.03, h: 0.22, com: 0.075, m: 0.4, val: 120, foot: 0.045, glass: false, col: 0xd9a938,
+    parts: () => { const w = new THREE.CylinderGeometry(0.011, 0.011, 0.1, 10); w.translate(0, 0.17, 0);
+      return [[lathe([[0, 0], [0.03, 0], [0.03, 0.008], [0.008, 0.02], [0.008, 0.1], [0.021, 0.11], [0.021, 0.12], [0, 0.12]]), 'gold'], [w, 'wax']]; } }
+};
+const flameGeo = new THREE.SphereGeometry(0.012, 8, 8); flameGeo.scale(1, 1.8, 1);
+const shardGeo = new THREE.TetrahedronGeometry(0.016);
+const items = [], shards = [], rings = [];
+const confGeo = new THREE.PlaneGeometry(0.03, 0.018);
+const confMats = [0xffd45e, 0xff6b6b, 0x5ec8ff, 0x7be08a, 0xffffff, 0xd58cff].map((c) => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
+function confetti(n) {
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(confGeo, confMats[i % 6]), sd = i % 2 ? 1 : -1;
+    m.position.set(sd * (TX + 0.15), 0.05 + Math.random() * 0.2, (Math.random() - 0.3) * 0.7); scene.add(m);
+    shards.push({ m, vx: -sd * (0.5 + Math.random() * 1.6), vy: 2.2 + Math.random() * 2.2, vz: (Math.random() - 0.5) * 1.2, life: 2.2 + Math.random(), rx: 6 + Math.random() * 10, rz: 6 + Math.random() * 10, conf: 1 });
+  }
+}
+function addItem(type, x, yBase, z) {
+  const T = TYPES[type];
+  const body = new CANNON.Body({ mass: T.m, material: mItem, allowSleep: true, sleepSpeedLimit: 0.04, sleepTimeLimit: 0.4, linearDamping: 0.04, angularDamping: 0.3 });
+  body.addShape(new CANNON.Cylinder(T.rt, T.r, T.h, 12), new CANNON.Vec3(0, T.h / 2 - T.com, 0));
+  body.position.set(x, yBase + T.com + 0.0008, z);
+  body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), Math.random() * 6.28);
+  world.addBody(body);
+  const g = new THREE.Group();
+  for (const [geo, mk] of T.parts()) { geo.translate(0, -T.com, 0); const m = new THREE.Mesh(geo, MAT[mk]); m.castShadow = mk !== 'juice' && mk !== 'wine'; m.receiveShadow = true; g.add(m); }
+  let flame = null;
+  if (type === 'candle') { flame = new THREE.Mesh(flameGeo, MAT.flame); flame.position.y = 0.235 - T.com; g.add(flame); }
+  g.scale.setScalar(0.01); scene.add(g);
+  const it = { type, T, body, mesh: g, flame, sx: x, sz: z, state: 0, born: 0 };
+  body.addEventListener('collide', (e) => {
+    if (state === 'setup' || state === 'title') return;
+    const v = Math.abs(e.contact.getImpactVelocityAlongNormal()); if (v > 0.22) clink(v, T.glass);
+  });
+  items.push(it); return it;
+}
+function clearItems() {
+  for (const it of items) { if (it.body.world) world.removeBody(it.body); scene.remove(it.mesh); it.mesh.traverse((o) => { if (o.geometry && o.geometry !== flameGeo) o.geometry.dispose(); }); }
+  items.length = 0;
+  for (const r of rings) { scene.remove(r); r.geometry.dispose(); } rings.length = 0;
+}
+function smash(it) {
+  it.state = 2; world.removeBody(it.body); it.mesh.visible = false;
+  const p = it.body.position, col = new THREE.MeshStandardMaterial({ color: it.T.col, roughness: 0.3, transparent: it.T.glass, opacity: it.T.glass ? 0.75 : 1 });
+  for (let i = 0; i < 12; i++) {
+    const m = new THREE.Mesh(shardGeo, col); m.position.set(p.x, FLOOR_Y + 0.02, p.z); m.scale.set(0.5 + Math.random(), 0.3 + Math.random() * 0.5, 0.5 + Math.random());
+    const a = Math.random() * 6.28, s = 0.4 + Math.random() * 1.3; scene.add(m);
+    shards.push({ m, vx: Math.cos(a) * s + it.body.velocity.x * 0.4, vy: 0.8 + Math.random() * 1.8, vz: Math.sin(a) * s + it.body.velocity.z * 0.4, life: 1.6 + Math.random() * 0.6, rx: Math.random() * 12, rz: Math.random() * 12 });
+  }
+  shatterSnd(); shake = 0.035; try { navigator.vibrate && navigator.vibrate(40); } catch (e) {}
+}
+
+// ---------- ラウンドの配置 ----------
+const PIECES = {
+  plate: () => [['plate', 0, 0, 0]], bowl: () => [['bowl', 0, 0, 0]], mug: () => [['mug', 0, 0, 0]], glass: () => [['glass', 0, 0, 0]],
+  bottle: () => [['bottle', 0, 0, 0]], wine: () => [['wine', 0, 0, 0]], candle: () => [['candle', 0, 0, 0]],
+  stack: () => [['plate', 0, 0, 0], ['plate', 0, 0.0185, 0], ['plate', 0, 0.037, 0]],
+  stackGlass: () => [['plate', 0, 0, 0], ['plate', 0, 0.0185, 0], ['glass', 0, 0.038, 0]],
+  bowlStack: () => [['plate', 0, 0, 0], ['bowl', 0, 0.019, 0]],
+  pyramid: () => [['glass', -0.034, 0, 0.02], ['glass', 0.034, 0, 0.02], ['glass', 0, 0, -0.039], ['glass', 0, 0.1008, 0]]
+};
+const PFOOT = { stack: 0.085, stackGlass: 0.085, bowlStack: 0.085, pyramid: 0.08 };
+const FRAG = { wine: 1, candle: 1, bottle: 1, pyramid: 1, stackGlass: 1 };
+const ROUNDS = [
+  [['plate', 'plate', 'mug', 'bowl'], null],
+  [['wine', 'wine', 'plate', 'mug', 'bowl'], [0, 1]],
+  [['bottle', 'wine', 'glass', 'bowlStack', 'mug'], 'side'],
+  [['stack', 'wine', 'wine', 'candle', 'mug'], 'side'],
+  [['stackGlass', 'candle', 'candle', 'wine', 'bottle', 'plate', 'glass'], 'any'],
+  [['pyramid', 'bottle', 'wine', 'wine', 'candle', 'bowl', 'mug'], 'any']
+];
+const POOL = ['glass', 'bottle', 'wine', 'wine', 'candle', 'candle', 'mug', 'bowlStack', 'stack', 'stackGlass', 'pyramid', 'plate'];
+function layout(n) {
+  let list, side;
+  if (ROUNDS[n - 1]) { list = ROUNDS[n - 1][0]; side = ROUNDS[n - 1][1]; }
+  else { list = []; side = 'any'; const k = Math.min(9, 7 + Math.floor((n - 6) / 2)); let py = 0; for (let i = 0; i < k; i++) { let p = POOL[(Math.random() * POOL.length) | 0]; if (p === 'pyramid' && py++) p = 'wine'; list.push(p); } }
+  if (side === 'side') side = [Math.random() < 0.5 ? -1 : 1, 0];
+  else if (side === 'any') { const a = Math.random() * 6.283; side = [Math.cos(a), Math.sin(a)]; }
+  const stray = n >= 7 ? 1 : 0; let strayUsed = 0;
+  const placed = [];
+  for (const p of [...list].sort((a, b) => (FRAG[b] || 0) - (FRAG[a] || 0))) {
+    const R = PFOOT[p] || TYPES[p].foot; let ok = false, x = 0, z = 0;
+    const lim = FRAG[p] && side && !(stray && !strayUsed && Math.random() < 0.3 && ++strayUsed);
+    for (let t = 0; t < 140 && !ok; t++) {
+      x = (Math.random() * 2 - 1) * (TX - R - 0.03); z = (Math.random() * 2 - 1) * (TZ - R - 0.04);
+      ok = placed.every((q) => Math.hypot(q.x - x, q.z - z) > q.R + R + 0.012);
+      if (ok && lim && t < 110) ok = (x / TX) * side[0] + (z / TZ) * side[1] > 0.3;
+    }
+    if (!ok) continue;
+    placed.push({ x, z, R });
+    for (const a of PIECES[p]()) addItem(a[0], x + a[1], a[2], z + a[3]);
+  }
+  // 上に物が載っている土台には、その重さぶんの摩擦を足す
+  for (const a of items) { a.body.userLoad = 0; for (const b of items) if (b !== a && b.body.position.y > a.body.position.y + 0.005 && Math.hypot(b.sx - a.sx, b.sz - a.sz) < 0.06) a.body.userLoad += b.T.m / (a.type === 'glass' ? 3 : 1); }
+}
+
+// ---------- 進行 ----------
+let state = 'title', score = 0, round = 0, lives = 3, streak = 0, cleanRounds = 0, stT = 0, grabs = 0, slowT = 0, shake = 0, overAt = 0, newBest = false;
+let grabId = null, grabY = 0, grabX = 0, grabBase = 0, grabBaseX = 0, py = 0, px = 0, vhist = [], settleT = 0, hintOn = false, whooshed = false, slowWarn = 0;
+function setHud() {
+  $('sc').textContent = score;
+  $('rd').textContent = round ? `${L.round} ${round}` : '';
+  $('lv').textContent = round ? '♥'.repeat(lives) + '♡'.repeat(3 - lives) : '';
+  $('cb').textContent = streak >= 2 ? L.combo(streak) : '';
+}
+function showMsg(a, b, c, col) { $('m1').textContent = a; $('m1').style.color = col || '#ffe27a'; $('m2').textContent = b || ''; $('m3').textContent = c || ''; $('msg').classList.add('on'); }
+function hideMsg() { $('msg').classList.remove('on'); }
+function setRound(n) {
+  clearItems(); round = n; paintCloth(n - 1);
+  cz = cx = cvz = cvx = vcx = vcz = 0; pdx = 0; pdz = 1; clothGone = false; clothFall = clothFallV = 0; pullBlend = 0; cloth.visible = true;
+  grabs = 0; grabId = null; whooshed = false; slowT = 0; peakV = 0;
+  layout(n); state = 'setup'; stT = 0; hideMsg(); setHud();
+  if (n === 2 || n === 3) showHint(L.hint2); else if (n > 1 && hintOn) { $('hint').classList.remove('on'); hintOn = false; }
+}
+function startGame() {
+  initAudio(); score = 0; lives = 3; streak = 0; cleanRounds = 0; newBest = false;
+  $('ov').classList.add('off'); signal('start'); setRound(1);
+  showHint(L.hint);
+}
+function showHint(t) { $('arw').style.display = t === L.hint ? 'block' : 'none'; $('ht').textContent = t; $('hint').classList.add('on'); hintOn = true; hintT = 0; }
+let hintT = 0;
+function showTitle() {
+  $('t1').textContent = L.title; $('t2').innerHTML = L.how1; $('t3').innerHTML = L.how2; $('tap').textContent = L.tap; $('ov').classList.remove('off');
+}
+function evaluate() {
+  let broken = 0, sum = 0, cnt = 0, pts = 0;
+  const up = new CANNON.Vec3(0, 1, 0), o = new CANNON.Vec3();
+  for (const it of items) {
+    if (it.state === 2) { broken++; continue; }
+    it.body.quaternion.vmult(up, o);
+    if (o.y < 0.75 || it.body.position.y < -0.05) { broken++; it.state = 1; continue; }
+    const d = Math.hypot(it.body.position.x - it.sx, it.body.position.z - it.sz);
+    sum += d; cnt++; pts += it.T.val * (1 - 0.7 * Math.min(1, d / 0.12));
+    const rg = new THREE.Mesh(new THREE.RingGeometry(it.T.r + 0.004, it.T.r + 0.009, 28), MAT.ring); rg.rotation.x = -Math.PI / 2; rg.position.set(it.sx, 0.003, it.sz); rg.renderOrder = 5; scene.add(rg); rings.push(rg);
+  }
+  const avg = cnt ? sum / cnt * 100 : 0;
+  if (!broken) {
+    streak++; cleanRounds++;
+    let mult = 1 + 0.2 * Math.min(5, streak - 1); if (grabs > 1) mult *= 0.5;
+    const add = Math.round(pts * mult); score += add;
+    const word = avg < 1.5 ? L.god : avg < 4 ? L.nice : avg < 9 ? L.safe : L.barely;
+    showMsg(word, `+${add}`, L.slide(avg.toFixed(1)) + ' ・ ' + L.speed(peakV.toFixed(1)) + (grabs > 1 ? '　' + L.twice : ''));
+    tada(avg < 1.5); confetti(avg < 1.5 ? 70 : avg < 4 ? 40 : 18);
+  } else {
+    streak = 0; lives--; const add = Math.round(pts * 0.3); score += add;
+    showMsg(L.crash, L.broke(broken), add ? `+${add}` : '', '#ff7b6b'); sad();
+  }
+  setHud(); state = 'result'; stT = 0;
+}
+function gameOver() {
+  state = 'over'; overAt = performance.now(); hideMsg();
+  if (score > best) { best = score; newBest = true; try { parent.postMessage({ agf: 'save', data: { best } }, '*'); } catch (e) {} }
+  signal('end', { score });
+  $('t1').textContent = L.over; $('t2').innerHTML = `<span style="font-size:52px;font-weight:900">${score}</span><br>${L.rounds(cleanRounds)}`;
+  $('t3').innerHTML = newBest ? `<b style="color:#ffe27a">${L.newbest}</b>` : `${L.best} ${best}`; $('tap').textContent = L.again; $('ov').classList.remove('off');
+}
+
+// ---------- 入力 ----------
+addEventListener('pointerdown', (e) => {
+  initAudio();
+  if (state === 'title') { startGame(); return; }
+  if (state === 'over') { if (performance.now() - overAt > 700) startGame(); return; }
+  if (state === 'setup' && stT > 0.3) state = 'ready';
+  if ((state === 'ready' || state === 'pull') && grabId === null && !clothGone) {
+    grabId = e.pointerId; grabY = py = e.clientY; grabX = px = e.clientX; grabBase = cz; grabBaseX = cx; vcx = vcz = 0; vhist = [];
+    for (const it of items) if (it.state === 0) it.body.wakeUp();
+  }
+}, { passive: false });
+addEventListener('pointermove', (e) => { if (e.pointerId === grabId) { py = e.clientY; px = e.clientX; } }, { passive: false });
+function release(e) {
+  if (e.pointerId !== grabId) return;
+  grabId = null;
+  if (Math.hypot(cx, cz) > 0.015) {
+    let bm = 0; vcx = vcz = 0; for (const v of vhist) { const m = Math.hypot(v[0], v[1]); if (m > bm) { bm = m; vcx = v[0]; vcz = v[1]; } }
+    grabs++; if (!clothGone && bm < 1.6) slowWarn = 1.2;
+  }
+  cvx = cvz = 0;
+}
+addEventListener('pointerup', release); addEventListener('pointercancel', release);
+
+// ---------- ループ ----------
+let last = 0, acc = 0, gt = 0;
+const vUp = new CANNON.Vec3(0, 1, 0), vO = new CANNON.Vec3();
+function update(dt, now) {
+  gt += dt; stT += dt; clothT += dt;
+  // スローモーション（引き抜いた直後のぐらつきを見せる）
+  let ts = 1; if (slowT > 0) { slowT -= dt; ts = slowT > 0.35 ? 0.3 : 0.3 + 0.7 * (1 - Math.max(0, slowT) / 0.35); }
+  const gdt = dt * ts;
+  if (state === 'setup' && stT > 0.75) { state = 'ready'; for (const it of items) { it.sx = it.body.position.x; it.sz = it.body.position.z; } }
+  // クロスの動き
+  if (state === 'ready' || state === 'pull' || state === 'settle' || state === 'result' || state === 'over') {
+    if (grabId !== null && !clothGone) {
+      const K = 1.5 / Math.max(200, H), g = Math.max(gdt, 0.004);
+      let vx = (grabBaseX + (px - grabX) * K - cx) / g, vz = (grabBase + (py - grabY) * K - cz) / g;
+      const m = Math.hypot(vx, vz); if (m > 11) { vx *= 11 / m; vz *= 11 / m; }
+      cvx = vx; cvz = vz; cx += vx * gdt; cz += vz * gdt;
+      vhist.unshift([vx, vz]); if (vhist.length > 3) vhist.length = 3;
+      const off = Math.hypot(cx, cz); if (off > 0.03) { pdx = cx / off; pdz = cz / off; }
+      pullBlend += (1 - pullBlend) * Math.min(1, dt * 14);
+      if (off < 0.012) drumRoll(now);
+      if (off > 0.012 && state === 'ready') { state = 'pull'; if (hintOn) { $('hint').classList.remove('on'); hintOn = false; } }
+    } else if (!clothGone) {
+      cvx = vcx; cvz = vcz; cx += cvx * gdt; cz += cvz * gdt; const k = Math.exp(-0.9 * gdt); vcx *= k; vcz *= k; if (Math.hypot(vcx, vcz) < 0.08) vcx = vcz = 0;
+      pullBlend += ((Math.hypot(vcx, vcz) > 0.3 ? 1 : 0) - pullBlend) * Math.min(1, dt * 6);
+    }
+    const spd = Math.hypot(cvx, cvz); if (!clothGone && spd > peakV) peakV = spd;
+    if (!whooshed && spd > 2.2) { whooshed = true; whoosh(spd); }
+    if (!clothGone && (Math.abs(cx) >= TX + CHX - 0.04 || Math.abs(cz) >= TZ + CHZ - 0.04)) {
+      clothGone = true; clothFallV = 0; state = 'settle'; stT = 0; settleT = 0; grabId = null; if (!grabs) grabs = 1;
+      if (spd > 2.5) slowT = 0.95; if (!whooshed) whoosh(spd);
+      const m = Math.max(spd, 0.01), s2 = Math.max(spd, 1.5); vcx = cvx / m * s2; vcz = cvz / m * s2; if (hintOn) { $('hint').classList.remove('on'); hintOn = false; }
+    }
+    if (clothGone && cloth.visible) { cx += vcx * dt; cz += vcz * dt; clothFallV += 5 * dt; clothFall += clothFallV * dt; if (clothFall > 1.2) cloth.visible = false; }
+  }
+  if (slowWarn > 0) { slowWarn -= dt; if (state === 'pull' && vcx === 0 && vcz === 0 && grabId === null && !hintOn) showHint(L.slow); }
+  if (hintOn && (hintT += dt) > 5) { $('hint').classList.remove('on'); hintOn = false; }
+  // 物理
+  acc += gdt; let n = 0;
+  while (acc >= HSTEP && n < 7) { applyFriction(); world.step(HSTEP); acc -= HSTEP; n++; }
+  if (n === 7) acc = 0;
+  // 食器
+  let moving = false;
+  for (const it of items) {
+    it.born += dt; const s = Math.min(1, it.born / 0.3); it.mesh.scale.setScalar(s < 1 ? 1 - Math.pow(1 - s, 3) * (1 - 0.01) : 1);
+    if (it.state === 2) continue;
+    const b = it.body; it.mesh.position.copy(b.position); it.mesh.quaternion.copy(b.quaternion);
+    if (b.position.y < FLOOR_Y + 0.08) { smash(it); continue; }
+    if (b.sleepState !== CANNON.Body.SLEEPING && (b.velocity.lengthSquared() > 0.004 || b.angularVelocity.lengthSquared() > 1.2)) moving = true;
+    if (it.flame) { b.quaternion.vmult(vUp, vO); it.flame.visible = vO.y > 0.8; it.flame.scale.set(1, 0.85 + Math.sin(gt * 23 + it.sx * 50) * 0.18, 1); }
+  }
+  if (state === 'settle') { settleT = moving ? 0 : settleT + dt; if ((settleT > 0.45 && stT > 0.9 && slowT <= 0) || stT > 3.6) evaluate(); }
+  if (state === 'result' && stT > 2.1) { if (lives > 0) setRound(round + 1); else gameOver(); }
+  // かけら
+  for (let i = shards.length - 1; i >= 0; i--) {
+    const s = shards[i]; s.life -= dt; s.vy -= (s.conf ? 4.5 : 9.8) * dt; if (s.conf) { const k = Math.exp(-1.6 * dt); s.vx *= k; s.vz *= k; if (s.vy < -0.7) s.vy = -0.7; if (s.m.position.y < 0.012 && Math.abs(s.m.position.x) < TX && Math.abs(s.m.position.z) < TZ) { s.m.position.y = 0.012; s.vx = s.vz = s.vy = 0; s.rx = s.rz = 0; } } s.m.position.x += s.vx * dt; s.m.position.y += s.vy * dt; s.m.position.z += s.vz * dt; s.m.rotation.x += s.rx * dt; s.m.rotation.z += s.rz * dt;
+    if (s.m.position.y < FLOOR_Y + 0.008) { s.m.position.y = FLOOR_Y + 0.008; s.vy *= -0.3; s.vx *= 0.6; s.vz *= 0.6; s.rx *= 0.5; s.rz *= 0.5; }
+    if (s.life < 0) { scene.remove(s.m); shards.splice(i, 1); }
+  }
+  for (const r of rings) r.material.opacity = 0.55 + 0.35 * Math.sin(gt * 8);
+  updateCloth();
+  // カメラ
+  const hold = grabId !== null && Math.hypot(cx, cz) < 0.02 ? 1 : 0;
+  camHold += (hold - camHold) * Math.min(1, dt * 5);
+  shake *= Math.exp(-7 * dt);
+  camera.position.set(CAM0.x + (Math.random() - 0.5) * shake + Math.sin(gt * 0.4) * 0.012, CAM0.y - camHold * 0.04 + (Math.random() - 0.5) * shake, CAM0.z - camHold * 0.09);
+  camera.lookAt(LOOK);
+}
+let camHold = 0, peakV = 0;
+function frame(ts) {
+  requestAnimationFrame(frame);
+  if (W < 2 || H < 2) { resize(); return; }
+  const dt = Math.min(0.05, Math.max(0, (ts - last) / 1000)); last = ts;
+  update(dt, ts);
+  renderer.render(scene, camera);
+}
+resize(); paintCloth(0); showTitle(); setHud();
+// タイトルの背景に、最初のテーブルを見せておく
+layout(1); state = 'title';
+requestAnimationFrame((t) => { last = t; frame(t); });
+</script>
+</body>
+</html>
