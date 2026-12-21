@@ -1,0 +1,49 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>River Weir</title><style>
+html,body,canvas,*{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;background:#163841}canvas{width:100vw;height:100dvh;display:block}
+</style></head><body><canvas id="c"></canvas><script>
+for(const t of ['contextmenu','selectstart','gesturestart'])addEventListener(t,e=>e.preventDefault(),{passive:false});
+const lang=new URLSearchParams(location.search).get('lang')||(/^ja/i.test(navigator.language)?'ja':'en');
+const dict={ja:{title:'川やな日和',intro:'やなを左右に動かし、銀の魚を集めよう',sub:'小魚は通して、赤い流木を避ける',start:'タップでスタート',goal:'目標',catch:'漁獲',leg:'瀬',time:'残り',hint:'左右にタップ・ドラッグでやなを動かす',next:'次の瀬へ',win:'大漁！',fail:'漁はここまで',again:'タップでもう一度',fish:'銀の魚',wood:'流木',small:'小魚',ready:'漁獲が目標に届かなかった'},en:{title:'River Weir',intro:'Move the weir to collect silver fish.',sub:'Let small fish pass and avoid red driftwood.',start:'Tap to start',goal:'Target',catch:'Catch',leg:'Reach',time:'Time',hint:'Tap or drag sideways to move the weir',next:'Next reach',win:'Full basket!',fail:'Trip ended',again:'Tap to play again',fish:'Silver fish',wood:'Driftwood',small:'Small fish',ready:'The catch fell short'}};
+const T=dict[lang]||dict.en,c=document.getElementById('c'),g=c.getContext('2d');
+let W=360,H=640,mode='title',leg=0,score=0,total=0,age=0,time=0,gate=180,aim=180,fish=[],sparks=[],notice='',nt=0,seed=1,last=0,anim=0,pointer=null,audio=null;
+const signal=(type,data={})=>{try{parent.postMessage({agf:type,...data},'*')}catch(e){}};
+function tone(f,d=.12){try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume();let o=audio.createOscillator(),v=audio.createGain(),n=audio.currentTime;o.type='sine';o.frequency.setValueAtTime(f,n);o.frequency.exponentialRampToValueAtTime(f*.82,n+d);v.gain.setValueAtTime(.045,n);v.gain.exponentialRampToValueAtTime(.001,n+d);o.connect(v);v.connect(audio.destination);o.start();o.stop(n+d)}catch(e){}}
+function resize(){let r=Math.min(2,devicePixelRatio||1);c.width=Math.max(1,Math.round(c.clientWidth*r));c.height=Math.max(1,Math.round(c.clientHeight*r));W=c.width;H=c.height}addEventListener('resize',resize);resize();
+function box(x,y,w,h,r,col){g.fillStyle=col;g.beginPath();g.roundRect(x,y,w,h,r);g.fill()}
+function oval(x,y,rx,ry,col){g.fillStyle=col;g.beginPath();g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.fill()}
+function line(x,y,X,Y,col,w){g.strokeStyle=col;g.lineWidth=w;g.beginPath();g.moveTo(x,y);g.lineTo(X,Y);g.stroke()}
+function label(s,x,y,z,col='#fff',align='center',weight=600){g.font=weight+' '+z+'px system-ui,-apple-system,sans-serif';g.fillStyle=col;g.textAlign=align;g.textBaseline='middle';g.fillText(s,x,y)}
+function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+const target=()=>[7,8,9][leg],duration=22,entry=315,exit=465;
+function reach(){mode='play';score=0;time=0;age=0;gate=aim=180;fish=[];sparks=[];notice='';nt=0;seed=8921+leg*913;for(let i=0;i<20+leg*2;i++){let a=rand(),x=28+rand()*304;fish.push({x,y:0,base:x,spawn:i*(.78-leg*.055),kind:a<.68?'fish':a<.84?'small':'wood',wave:rand()*6.28,live:true,latched:false})}tone(480)}
+function start(){leg=0;total=0;reach();signal('start')}
+function end(ok){mode=ok?'win':'fail';age=0;signal('end',{score:total});tone(ok?800:220,.3)}
+function burst(x,y,col){for(let i=0;i<9;i++){let a=i*6.283/9;sparks.push({x,y,dx:Math.cos(a)*55,dy:Math.sin(a)*55,life:.65,col})}}
+function update(dt){age+=dt;anim+=dt;if(mode!=='play')return;time+=dt;gate+=Math.max(-300*dt,Math.min(300*dt,aim-gate));nt=Math.max(0,nt-dt);
+for(let f of fish){if(!f.live||time<f.spawn)continue;let prev=f.y;f.y=115+(time-f.spawn)*(75+leg*7);f.x=Math.max(15,Math.min(345,f.base+Math.sin((time-f.spawn)*2+f.wave)*12));
+if(!f.latched&&f.y>=entry&&f.y<exit){let width=76*(1-(f.y-entry)/(exit-entry));if(Math.abs(f.x-gate)<width){f.latched=true;f.offset=(f.x-gate)/width}}
+if(f.latched){let u=Math.max(0,Math.min(1,(f.y-entry)/(exit-entry)));f.x=gate+f.offset*76*(1-u);if(f.y>=exit){f.live=false;if(f.kind==='fish'){score++;total++;notice='+1';nt=.8;tone(620+Math.min(score,9)*24);burst(gate,exit,'#ffdb7e')}else if(f.kind==='wood'){score=Math.max(0,score-2);notice='−2';nt=.9;tone(210);burst(gate,exit,'#ff886e')}}}
+if(f.y>550)f.live=false}
+for(let q of sparks){q.x+=q.dx*dt;q.y+=q.dy*dt;q.life-=dt}sparks=sparks.filter(q=>q.life>0);
+if(time>=duration){if(score>=target()){mode='leg';age=0;tone(760)}else end(false)}}
+function river(){let bg=g.createLinearGradient(0,105,360,550);bg.addColorStop(0,'#70c8c5');bg.addColorStop(.5,'#369ca6');bg.addColorStop(1,'#207386');g.fillStyle=bg;g.fillRect(0,100,360,456);
+for(let i=0;i<35;i++){let x=(i*73+17)%360,y=107+((i*53+anim*25)%440);g.strokeStyle=i%3?'#a3e2d24f':'#e2fae18a';g.lineWidth=i%3?1:2;g.beginPath();g.moveTo(x-8,y);g.quadraticCurveTo(x,y+3,x+10,y);g.stroke()}
+for(let y=112;y<550;y+=25){oval(0,y,12,19,'#568d75');oval(360,y+10,13,20,'#568d75');oval(5,y,5,9,'#a2b779');oval(355,y+10,5,9,'#a2b779')}}
+function fishDraw(f){g.save();g.translate(f.x,f.y);let wig=Math.sin(anim*9+f.wave)*2;
+if(f.kind==='wood'){g.rotate(-.3);box(-14,-5,28,10,4,'#b95846');line(-7,-4,5,3,'#f7b079',2);oval(10,0,4,4,'#e39a66')}
+else{let small=f.kind==='small',s=small?.67:1;g.scale(s,s);g.rotate(Math.PI/2);let col=small?'#65c5df':'#e0f3ef';g.fillStyle=small?'#389bbb':'#829caa';g.beginPath();g.moveTo(-12,0);g.lineTo(-23,wig-8);g.lineTo(-22,wig+8);g.closePath();g.fill();oval(0,0,16,8,col);oval(2,3,11,3,small?'#b7eced':'#ffffff');oval(10,-2,2,2,'#243a4a');line(-5,-6,1,-10,small?'#59bad1':'#93adb5',2)}g.restore()}
+function weir(){let x=gate,y=entry,z=exit;g.fillStyle='#e6d19430';g.beginPath();g.moveTo(x-83,y);g.lineTo(x,z);g.lineTo(x+83,y);g.closePath();g.fill();
+g.save();g.setLineDash([5,5]);line(x-76,y,x+76,y,'#eaf4c5aa',2);g.restore();
+for(let side of [-1,1]){let X=x+side*83;line(X,y,x,z,'#805e39',9);line(X,y,x,z,'#dfb46c',5);for(let i=0;i<=7;i++){let u=i/7,px=X+(x-X)*u,py=y+(z-y)*u;oval(px,py,4,4,'#f4d792');line(px-3,py-2,px+3,py+2,'#9a6e3e',1.5)}}
+box(x-24,z-5,48,31,8,'#805e39');for(let i=-18;i<=18;i+=9)line(x+i,z,x+i,z+21,'#e2b46c',3);line(x-22,z+8,x+22,z+8,'#f2ce83',3);line(x-22,z+19,x+22,z+19,'#f2ce83',3);
+if(nt>0)label(notice,x,z-20,20,notice==='+1'?'#fff0a9':'#ffb49d')}
+function draw(){g.setTransform(W/360,0,0,H/640,0,0);g.fillStyle='#163841';g.fillRect(0,0,360,640);river();
+for(let f of fish)if(f.live&&time>=f.spawn)fishDraw(f);weir();for(let q of sparks)oval(q.x,q.y,3*q.life/.65,3*q.life/.65,q.col);
+box(0,0,360,103,0,'#163841');label(T.title,16,22,20,'#ffdf9a','left',750);label(T.leg+' '+(leg+1)+'/3',344,22,15,'#a8dbcf','right');label(T.catch+' '+score+' / '+target(),16,55,16,'#fff0cd','left');label(T.time+' '+Math.max(0,Math.ceil(duration-time))+'s',344,55,15,'#b2e0d8','right');box(16,76,328,9,5,'#315461');box(16,76,Math.max(3,328*Math.min(1,time/duration)),9,5,'#76c5bc');
+box(0,550,360,90,0,'#163841');label(T.hint,180,581,15,'#c1e1d6');label('◆ '+T.fish+'   ● '+T.small+'   ▰ '+T.wood,180,611,13,'#e6d5b2');
+if(mode!=='play'){g.fillStyle='#102937a8';g.fillRect(0,0,360,640);box(16,215,328,210,22,'#214b55');label(mode==='title'?T.title:mode==='win'?T.win:mode==='fail'?T.fail:T.leg+' '+(leg+1)+' / 3',180,250,26,'#ffe09b','center',750);label(mode==='title'?T.intro:T.catch+' '+score+' / '+target(),180,301,14,'#e4f2df');label(mode==='title'?T.sub:mode==='fail'?T.ready:T.goal+' '+target(),180,328,14,'#e4f2df');box(44,359,272,46,12,'#267e79');label(mode==='title'?T.start:mode==='leg'?T.next:T.again,180,382,16,'#fff4d3')}}
+function point(e){let b=c.getBoundingClientRect();return Math.max(84,Math.min(276,(e.clientX-b.left)/b.width*360))}
+c.addEventListener('pointerdown',e=>{e.preventDefault();pointer=e.pointerId;try{c.setPointerCapture(e.pointerId)}catch(_){}if(mode==='title'){start();return}if(mode==='leg'&&age>.7){leg++;reach();return}if((mode==='win'||mode==='fail')&&age>.7){start();return}if(mode==='play')aim=point(e)});
+c.addEventListener('pointermove',e=>{if(pointer===e.pointerId&&mode==='play')aim=point(e)});for(let t of ['pointerup','pointercancel'])c.addEventListener(t,e=>{if(pointer===e.pointerId)pointer=null});
+function frame(ms){let dt=last?Math.min(.05,(ms-last)/1000):0;last=ms;update(dt);draw();requestAnimationFrame(frame)}requestAnimationFrame(frame);
+</script></body></html>
