@@ -1,0 +1,46 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>駅の伝言板</title><style>
+html,body,canvas,*{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;background:#192d31}canvas{display:block;width:100vw;height:100dvh}
+</style></head><body><canvas id="c"></canvas><script>
+for(const t of ['contextmenu','selectstart','gesturestart'])addEventListener(t,e=>e.preventDefault(),{passive:false});
+const lang=new URLSearchParams(location.search).get('lang')||(/^ja/i.test(navigator.language)?'ja':'en'),ja=lang==='ja';
+const words={ja:{title:'駅の伝言板',intro:'伝言を読み、相手に質問して',intro2:'待ち合わせの返事を書こう',start:'タップでスタート',case:'伝言',ask:'質問する',time:'時間',place:'場所',reason:'事情',write:'返事を書く',send:'返事を送る',back:'質問に戻る',edit:'返事を直す',next:'次の伝言',end:'伝言が届きました',again:'タップでもう一度',choose:'待ち合わせを提案',hint:'時間と場所を選んで送る',you:'駅員の返事',ok:'待ち合わせ成立！',retry:'もう少し相談しよう',timeBad:'その時間は都合が悪いようです。',placeBad:'その場所は都合が悪いようです。',bothBad:'時間と場所を考え直しましょう。',questions:'質問した回数',done:'すべての伝言に返事を届けた。',times:['10時','12時','17時'],places:['庭園入口','駅の喫茶室','川の橋']},
+en:{title:'Station Message Board',intro:'Read notes and ask for details.',intro2:'Write a reply to arrange a meeting.',start:'Tap to start',case:'Note',ask:'Ask a question',time:'Time',place:'Place',reason:'Reason',write:'Write a reply',send:'Send reply',back:'Back to questions',edit:'Edit reply',next:'Next note',end:'Messages delivered',again:'Tap to play again',choose:'Propose a meeting',hint:'Choose a time and place',you:'Station reply',ok:'Meeting arranged!',retry:'Let us reconsider',timeBad:'That time does not work.',placeBad:'That place does not work.',bothBad:'Both time and place need a change.',questions:'Questions asked',done:'All three notes have a reply.',times:['10 am','Noon','5 pm'],places:['Garden gate','Station café','River bridge']}};
+const T=words[lang]||words.en;
+const notes=ja?[
+{name:'絵描きのアキ',icon:'絵',open:'友達と夕景を描きたい。待ち合わせ場所と時間を決めたいです。',answers:['夕方の列車で来るので、17時なら間に合います。','川の橋なら夕景がよく見えます。','日が沈む前に一緒に絵を描きたいんです。'],ti:2,pi:2,reply:'橋で夕景を描けますね。ありがとう！'},
+{name:'読書家のレン',icon:'本',open:'借りた本を返したいです。友達と落ち着いて話せる所はありますか？',answers:['昼休みの12時に駅に来られます。','駅の喫茶室なら座って話せます。','本を濡らさずに返したいんです。'],ti:1,pi:1,reply:'喫茶室で本を返せそうです。ありがとう！'},
+{name:'園芸家のミオ',icon:'葉',open:'苗を分ける約束をしました。友達と会う段取りをお願いします。',answers:['朝の10時なら苗を持って行けます。','庭園の入口で待ち合わせましょう。','苗が重いので庭園から遠くへ運びたくないです。'],ti:0,pi:0,reply:'庭園の入口で苗を渡せますね。ありがとう！'}
+]:[
+{name:'Aki the painter',icon:'Art',open:'I want to paint the evening view with a friend. Can you arrange a meeting?',answers:['My evening train arrives in time for 5 pm.','The river bridge has a good view.','I want us to paint before sunset.'],ti:2,pi:2,reply:'We can paint at the bridge. Thank you!'},
+{name:'Ren the reader',icon:'Book',open:'I need to return a borrowed book. Is there somewhere quiet to talk?',answers:['I can come at noon on my lunch break.','We can sit at the station café.','I want to keep the book dry.'],ti:1,pi:1,reply:'The café will be perfect for returning the book!'},
+{name:'Mio the gardener',icon:'Leaf',open:'I promised a friend some seedlings. Please arrange a meeting.',answers:['I can bring them at 10 am.','Let us meet at the garden gate.','The seedlings are heavy, so I want to stay near the garden.'],ti:0,pi:0,reply:'I can hand over the seedlings at the gate. Thank you!'}];
+let c=document.getElementById('c'),g=c.getContext('2d'),W=360,H=640,mode='title',n=0,asked=[],answer=-1,ti=-1,pi=-1,feedback='',age=0,questions=0,last=0,audio=null,flash=0;
+const signal=(type,data={})=>{try{parent.postMessage({agf:type,...data},'*')}catch(e){}};
+function tone(f){try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume();let o=audio.createOscillator(),v=audio.createGain(),t=audio.currentTime;o.type='sine';o.frequency.value=f;v.gain.setValueAtTime(.045,t);v.gain.exponentialRampToValueAtTime(.001,t+.15);o.connect(v);v.connect(audio.destination);o.start();o.stop(t+.16)}catch(e){}}
+function resize(){let r=Math.min(devicePixelRatio||1,2);c.width=Math.max(1,Math.round(c.clientWidth*r));c.height=Math.max(1,Math.round(c.clientHeight*r));W=c.width;H=c.height}addEventListener('resize',resize);resize();
+function box(x,y,w,h,r,col){g.fillStyle=col;g.beginPath();g.roundRect(x,y,w,h,r);g.fill()}
+function txt(s,x,y,z,col='#f8edce',align='left',weight=600){g.fillStyle=col;g.font=weight+' '+z+'px system-ui,-apple-system,sans-serif';g.textAlign=align;g.textBaseline='middle';g.fillText(s,x,y)}
+function wrap(s,x,y,w,z,col){g.font='600 '+z+'px system-ui,-apple-system,sans-serif';let parts=ja?Array.from(s):s.split(' '),line='',rows=[];for(let p of parts){let q=line+(line&&!ja?' ':'')+p;if(g.measureText(q).width>w&&line){rows.push(line);line=p}else line=q}if(line)rows.push(line);rows.forEach((v,i)=>txt(v,x,y+i*(z+6),z,col));return rows.length}
+function button(x,y,w,h,s,on=false,disabled=false){box(x,y,w,h,12,disabled?'#405654':on?'#397f74':'#31564f');if(on){g.strokeStyle='#f5cc7d';g.lineWidth=2;g.beginPath();g.roundRect(x+1,y+1,w-2,h-2,11);g.stroke()}txt(s,x+w/2,y+h/2,16,disabled?'#93aaa1':'#fff1d0','center')}
+function start(){n=0;questions=0;signal('start');openNote();tone(520)}
+function openNote(){mode='ask';asked=[];answer=-1;ti=pi=-1;feedback='';age=0}
+function send(){if(ti<0||pi<0)return;let a=notes[n];if(ti===a.ti&&pi===a.pi){mode='success';age=0;tone(740)}else{feedback=ti!==a.ti?a.answers[0]:a.answers[1];mode='retry';age=0;tone(310)}}
+function next(){if(n===2){mode='end';age=0;signal('end',{score:3});tone(880)}else{n++;openNote();tone(560)}}
+function board(){box(0,0,360,640,0,'#233f3c');for(let i=0;i<70;i++){let x=(i*79+13)%360,y=(i*47+29)%640;box(x,y,2,2,1,'#31504a')}box(0,0,360,77,0,'#18312f');txt(T.title,16,23,21,'#ffdf99','left',750);txt(T.case+' '+(n+1)+'/3',344,23,15,'#b8dac6','right');for(let i=0;i<3;i++)box(16+i*112,54,98,5,3,i<=n?'#e9b96c':'#41645b')}
+function paper(x,y,w,h){box(x+3,y+5,w,h,12,'#132a29');box(x,y,w,h,12,'#efe0b8');box(x+13,y+11,32,5,3,'#b39261')}
+function draw(){g.setTransform(W/360,0,0,H/640,0,0);board();let a=notes[n];
+if(mode==='title'){paper(18,170,324,282);txt(T.title,180,230,27,'#32554c','center',750);txt(T.intro,180,289,17,'#3d564b','center');txt(T.intro2,180,320,17,'#3d564b','center');button(44,377,272,50,T.start,true);return}
+if(mode==='end'){paper(18,170,324,282);txt(T.end,180,234,23,'#32554c','center',750);txt(T.done,180,285,16,'#3d564b','center');txt(T.questions+' '+questions,180,324,16,'#3d564b','center');button(44,377,272,50,T.again,true);return}
+paper(14,88,332,162);txt(a.name,31,119,17,'#486358');wrap(a.open,31,151,296,17,'#273f39');
+if(mode==='compose'){let known=[];if(asked.includes(0))known.push(T.times[a.ti]);if(asked.includes(1))known.push(T.places[a.pi]);txt(known.join(' · '),31,220,14,'#497265')}
+if(mode==='ask'){paper(14,263,332,125);txt(answer<0?T.ask:[T.time,T.place,T.reason][answer],31,291,15,'#486358');wrap(answer<0?(ja?'気になることを聞いてみよう。':'Ask for a detail first.'):a.answers[answer],31,320,296,16,'#273f39');
+[T.time,T.place,T.reason].forEach((v,i)=>button(16+i*112,406,104,48,v+(asked.includes(i)?' ✓':''),answer===i));button(16,483,328,52,T.write,false,asked.length===0);txt(T.hint,180,574,15,'#c5dcca','center');}
+else if(mode==='compose'){txt(T.choose,16,278,17,'#ffe1a1');txt(T.time,16,310,15,'#c5dcca');T.times.forEach((v,i)=>button(16+i*112,326,104,48,v,ti===i));txt(T.place,16,400,15,'#c5dcca');T.places.forEach((v,i)=>button(16+i*112,417,104,48,v,pi===i));button(16,489,328,50,T.send,true,ti<0||pi<0);button(16,550,328,46,T.back);}
+else {paper(14,267,332,179);txt(mode==='success'?T.ok:T.retry,31,297,20,'#31574b');wrap(mode==='success'?a.reply:feedback,31,338,296,16,'#273f39');button(16,478,328,52,mode==='success'?T.next:T.edit,true)}
+}
+function hit(e){let b=c.getBoundingClientRect(),x=(e.clientX-b.left)/b.width*360,y=(e.clientY-b.top)/b.height*640;
+if(mode==='title'){start();return}if(mode==='end'){if(age>.7)start();return}if(mode==='success'){if(age>.7)next();return}if(mode==='retry'){mode='compose';tone(480);return}
+if(mode==='ask'){if(y>=400&&y<=460){let i=Math.min(2,Math.max(0,Math.floor((x-12)/112)));answer=i;if(!asked.includes(i)){asked.push(i);questions++}tone(500+i*65)}else if(y>=477&&y<=545&&asked.length){mode='compose';tone(590)}}
+else if(mode==='compose'){if(y>=321&&y<=380){ti=Math.min(2,Math.max(0,Math.floor((x-12)/112)));tone(550)}else if(y>=410&&y<=471){pi=Math.min(2,Math.max(0,Math.floor((x-12)/112)));tone(580)}else if(y>=483&&y<=543){send()}else if(y>=546&&y<=601){mode='ask';tone(440)}}}
+c.addEventListener('pointerdown',e=>{e.preventDefault();hit(e)});let prev=0;function frame(t){if(prev)age+=Math.min(.05,(t-prev)/1000);prev=t;draw();requestAnimationFrame(frame)}requestAnimationFrame(frame);
+</script></body></html>
