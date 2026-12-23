@@ -1,0 +1,40 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Dripping Clock</title><style>
+html,body,canvas,*{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;background:#172b37}canvas{display:block;width:100vw;height:100dvh}
+</style></head><body><canvas id="c"></canvas><script>
+for(const t of ['contextmenu','selectstart','gesturestart'])addEventListener(t,e=>e.preventDefault(),{passive:false});
+const lang=new URLSearchParams(location.search).get('lang')||(/^ja/i.test(navigator.language)?'ja':'en');
+const words={ja:{title:'ぽたり水時計',intro:'水口を動かし、滴で目盛りを満たそう',sub:'針が印に来た瞬間、水位を合わせる',start:'タップでスタート',stage:'水時計',goal:'目標',time:'経過',valve:'水口',hint:'水口のつまみを左右に動かす',low:'少',high:'多',success:'ぴったり！',over:'水が多すぎた',under:'水が足りない',next:'タップで次へ',retry:'タップでもう一度',end:'三つの水時計 完成！',unit:'秒',level:'水位',target:'目標線'},en:{title:'Dripping Clock',intro:'Adjust the spout to fill the vessel.',sub:'Match the waterline when the hand reaches its mark.',start:'Tap to start',stage:'Clock',goal:'Target',time:'Elapsed',valve:'Spout',hint:'Move the spout slider left or right',low:'Less',high:'More',success:'Perfect timing!',over:'Too much water',under:'Too little water',next:'Tap to continue',retry:'Tap to play again',end:'Three clocks complete!',unit:'s',level:'Water',target:'Target line'}};
+const T=words[lang]||words.en,c=document.getElementById('c'),g=c.getContext('2d');
+const stages=[{sec:8,vol:.68,rate:.19},{sec:10,vol:.78,rate:.175},{sec:12,vol:.72,rate:.16}];
+let W=360,H=640,mode='title',stage=0,elapsed=0,volume=0,valve=.65,age=0,last=0,anim=0,drop=0,drag=null,audio=null,result='';
+const signal=(type,data={})=>{try{parent.postMessage({agf:type,...data},'*')}catch(e){}};
+function tone(f){try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume();let o=audio.createOscillator(),v=audio.createGain(),t=audio.currentTime;o.type='sine';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*.75,t+.18);v.gain.setValueAtTime(.04,t);v.gain.exponentialRampToValueAtTime(.001,t+.2);o.connect(v);v.connect(audio.destination);o.start();o.stop(t+.21)}catch(e){}}
+function resize(){let r=Math.min(2,devicePixelRatio||1);c.width=Math.max(1,Math.round(c.clientWidth*r));c.height=Math.max(1,Math.round(c.clientHeight*r));W=c.width;H=c.height}addEventListener('resize',resize);resize();
+function box(x,y,w,h,r,col){g.fillStyle=col;g.beginPath();g.roundRect(x,y,w,h,r);g.fill()}
+function circ(x,y,r,col){g.fillStyle=col;g.beginPath();g.arc(x,y,r,0,6.284);g.fill()}
+function line(x,y,X,Y,col,w=2){g.strokeStyle=col;g.lineWidth=w;g.beginPath();g.moveTo(x,y);g.lineTo(X,Y);g.stroke()}
+function text(s,x,y,z,col='#fceaca',align='left',weight=600){g.fillStyle=col;g.font=weight+' '+z+'px system-ui,-apple-system,sans-serif';g.textAlign=align;g.textBaseline='middle';g.fillText(s,x,y)}
+function begin(){mode='play';elapsed=volume=drop=age=0;valve=.65;result='';tone(520)}
+function start(){stage=0;signal('start');begin()}
+function finish(){let v=stages[stage].vol,d=volume-v;result=Math.abs(d)<=.055?'success':d>0?'over':'under';mode='result';age=0;tone(result==='success'?780:260);if(result==='success'&&stage===2){mode='end';signal('end',{score:3});}}
+function update(dt){anim+=dt;age+=dt;if(mode!=='play')return;let s=stages[stage],step=Math.min(dt,Math.max(0,s.sec-elapsed));elapsed+=step;volume=Math.min(1,volume+s.rate*valve*Math.sqrt(Math.max(.05,1-volume*.68))*step);drop=(drop+dt*valve*5)%1;if(elapsed>=s.sec)finish()}
+function vessel(){let s=stages[stage],x=28,y=146,w=142,h=286,b=y+h,top=b-volume*h;
+box(x-6,y-6,w+12,h+14,15,'#b58b57');box(x,y,w,h,10,'#233d49');
+g.save();g.beginPath();g.roundRect(x,y,w,h,10);g.clip();let grad=g.createLinearGradient(x,top,x+w,b);grad.addColorStop(0,'#90e4d9');grad.addColorStop(1,'#287d91');g.fillStyle=grad;g.fillRect(x,top,w,Math.max(0,b-top));
+if(volume>0){g.strokeStyle='#ccfff0';g.lineWidth=2;g.beginPath();g.moveTo(x,top);g.quadraticCurveTo(x+w/2,top+4*Math.sin(anim*5),x+w,top);g.stroke()}
+for(let i=1;i<10;i++){let yy=b-i*h/10;line(x+4,yy,x+(i%5===0?22:13),yy,'#a8c4bc',1.5)}g.restore();
+let ty=b-s.vol*h;g.save();g.setLineDash([4,4]);line(x-5,ty,x+w+6,ty,'#ffcf72',3);g.restore();text(T.target,x+w-5,ty-12,13,'#ffdc8c','right');text(Math.round(volume*100)+'% / '+Math.round(s.vol*100)+'%',99,446,14,'#a3e5da','center');
+box(75,107,48,30,6,'#b58b57');box(85,129,28,13,4,'#e4bc78');if(mode==='play'&&valve>0){let yy=138+drop*15;circ(99,yy,3,'#a1f0e6')}}
+function dial(){let cx=260,cy=248,r=72,s=stages[stage];circ(cx,cy,r+6,'#b58b57');circ(cx,cy,r,'#294654');for(let i=0;i<24;i++){let a=i*Math.PI/12-Math.PI/2;line(cx+Math.cos(a)*(r-5),cy+Math.sin(a)*(r-5),cx+Math.cos(a)*(r-(i%2?10:15)),cy+Math.sin(a)*(r-(i%2?10:15)),'#a6c4bc',1.5)}
+for(let i=0;i<4;i++){let a=i*Math.PI/2-Math.PI/2;text(String(i*4),cx+Math.cos(a)*48,cy+Math.sin(a)*48,12,'#b6cbc3','center')}
+let angle=-Math.PI/2+Math.PI*2*s.sec/16;g.save();g.setLineDash([3,4]);line(cx+Math.cos(angle)*23,cy+Math.sin(angle)*23,cx+Math.cos(angle)*62,cy+Math.sin(angle)*62,'#ffcf72',2);g.restore();circ(cx+Math.cos(angle)*(r-7),cy+Math.sin(angle)*(r-7),5,'#ffcf72');let a=-Math.PI/2+Math.PI*2*elapsed/16;line(cx,cy,cx+Math.cos(a)*52,cy+Math.sin(a)*52,'#8ce1d3',4);circ(cx,cy,6,'#e9bf76');text(elapsed.toFixed(1)+T.unit,cx,cy+91,20,'#a3e5da','center',700);text(T.goal+' '+s.sec+T.unit,cx,cy+118,15,'#ffdc8c','center')}
+function slider(){box(14,458,332,164,18,'#263f4a');text(T.valve,30,483,17,'#ffdc8c');text(Math.round(valve*100)+'%',330,483,17,'#a3e5da','right');box(40,522,280,9,5,'#46616a');if(valve>0)box(40,522,280*valve,9,5,'#70caba');circ(40+280*valve,526,19,'#e4b66e');circ(40+280*valve,526,11,'#31545a');text(T.low,40,563,14,'#b6cbc3');text(T.high,320,563,14,'#b6cbc3','right');text(T.hint,180,597,15,'#d7e6d8','center')}
+function draw(){g.setTransform(W/360,0,0,H/640,0,0);box(0,0,360,640,0,'#1d3440');for(let i=0;i<55;i++)circ((i*73)%360,80+(i*47)%370,1,'#31515b');
+box(0,0,360,78,0,'#162b36');text(T.title,16,24,21,'#ffdc8c','left',750);text(T.stage+' '+(stage+1)+'/3',344,24,15,'#a3e5da','right');for(let i=0;i<3;i++)box(16+i*112,53,98,5,3,i<=stage?'#e4b66e':'#405660');vessel();dial();slider();
+if(mode!=='play'){g.fillStyle='#10222caa';g.fillRect(0,0,360,640);box(16,210,328,218,20,'#294653');text(mode==='title'?T.title:mode==='end'?T.end:T[result],180,252,mode==='end'?22:26,'#ffdc8c','center',750);let s=stages[stage];text(mode==='title'?T.intro:mode==='end'?T.success:T.level+' '+Math.round(volume*100)+'% ('+(volume>=s.vol?'+':'−')+Math.abs(Math.round((volume-s.vol)*100))+'%)',180,306,16,'#e0eee1','center');text(mode==='title'?T.sub:T.goal+' '+Math.round(s.vol*100)+'% · '+s.sec+T.unit,180,334,15,'#e0eee1','center');box(44,371,272,46,12,'#347f78');text(mode==='title'?T.start:mode==='result'&&result==='success'?T.next:T.retry,180,394,16,'#fff3d4','center')}}
+function point(e){let b=c.getBoundingClientRect();return {x:(e.clientX-b.left)/b.width*360,y:(e.clientY-b.top)/b.height*640}}
+function setValve(x){valve=Math.max(0,Math.min(1,(x-40)/280))}
+c.addEventListener('pointerdown',e=>{e.preventDefault();let p=point(e);if(mode==='title'){start();return}if(mode==='end'&&age>.7){start();return}if(mode==='result'&&age>.7){if(result==='success')stage++;begin();return}if(mode==='play'&&p.y>=475){drag=e.pointerId;try{c.setPointerCapture(e.pointerId)}catch(_){}setValve(p.x);tone(430+valve*180)}});
+c.addEventListener('pointermove',e=>{if(drag===e.pointerId&&mode==='play')setValve(point(e).x)});for(let t of ['pointerup','pointercancel'])c.addEventListener(t,e=>{if(drag===e.pointerId)drag=null});
+function frame(t){let dt=last?Math.min(.05,(t-last)/1000):0;last=t;update(dt);draw();requestAnimationFrame(frame)}requestAnimationFrame(frame);
+</script></body></html>
