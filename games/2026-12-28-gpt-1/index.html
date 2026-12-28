@@ -1,0 +1,48 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Slime Post</title>
+<style>*{box-sizing:border-box;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#171a30}canvas{display:block;width:100%;height:100%}</style></head><body><canvas id="c"></canvas>
+<script>
+const c=document.getElementById('c'),g=c.getContext('2d'),en=(new URLSearchParams(location.search).get('lang')||navigator.language).toLowerCase().startsWith('en');
+const T=en?{title:'Slime Post',intro:'Grow a living delivery network',sub:'Connect food colonies to the core',start:'Tap to start',stage:'Dish',sap:'Sap',sent:'Samples',grow:'Grow',prune:'Prune',boost:'Flow +',hint:'Connect the gold colonies',cut:'Tap a leaf to reclaim sap',low:'Need more sap',near:'Grow from a connected branch',leaf:'Only outer tips can be pruned',fast:'Flow accelerated',done:'Dish complete!',next:'Tap to continue',end:'All samples delivered!',again:'Tap to play again',found:'Colony connected',arrive:'Sample delivered',pulse:'Core pulse! Tap to speed flow',cool:'Core is recharging'}:{title:'粘菌郵便',intro:'生きた枝で標本を運ぼう',sub:'餌の群落と中心核をつなぐ',start:'タップでスタート',stage:'培養皿',sap:'養分',sent:'標本',grow:'伸ばす',prune:'切り戻す',boost:'流れ強化',hint:'金色の群落を枝でつなごう',cut:'枝先をタップして養分を回収',low:'養分が足りない',near:'つながった枝の隣を選ぼう',leaf:'先端の枝だけ切り戻せる',fast:'流れを強化した！',done:'培養皿 完了！',next:'タップで次へ',end:'全標本を配達！',again:'タップでもう一度',found:'群落と接続した！',arrive:'標本が核に届いた！',pulse:'核をタップして流れを促す',cool:'核は充電中'};
+const dirs=[[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1]],cells=[];
+for(let r=-2;r<=2;r++)for(let q=-2;q<=2;q++)if(Math.abs(q+r)<=2)cells.push({q,r,x:180+Math.sqrt(3)*37*(q+r/2),y:325+55.5*r});
+const idx=(q,r)=>cells.findIndex(v=>v.q===q&&v.r===r),root=idx(0,0);
+cells.forEach(v=>v.nb=dirs.map(d=>idx(v.q+d[0],v.r+d[1])).filter(i=>i>=0));
+const foods=[[[0,-2],[2,0],[-2,2]],[[-2,0],[1,1],[1,-2]],[[0,2],[-1,-1],[2,-1]]];
+let mode='title',stage=0,net=new Set(),targets=[],counts=[],clocks=[],packets=[],sap=0,cut=false,level=0,age=0,notice='',nt=0,last=0,W=360,H=640,active=-1,prev=-1,ring=0,pulse=0,cool=0,modeAt=0;
+const sig=(agf,data={})=>{try{parent.postMessage({agf,...data},'*')}catch(e){}};
+let audio;
+function ping(f){try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume();let o=audio.createOscillator(),v=audio.createGain(),t=audio.currentTime;o.type='sine';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*1.18,t+.085);v.gain.setValueAtTime(.0001,t);v.gain.exponentialRampToValueAtTime(.035,t+.012);v.gain.exponentialRampToValueAtTime(.0001,t+.14);o.connect(v);v.connect(audio.destination);o.start(t);o.stop(t+.15)}catch(e){}}
+function say(s){notice=s;nt=1.7}
+function start(){mode='play';net=new Set([root]);targets=foods[stage].map(p=>idx(...p));counts=[0,0,0];clocks=[0,0,0];packets=[];sap=8;cut=false;level=0;age=0;nt=0;ring=0;pulse=0;cool=0;sig('start')}
+function paths(){let p=new Map([[root,-1]]),queue=[root];for(let k=0;k<queue.length;k++){let a=queue[k];for(let b of cells[a].nb)if(net.has(b)&&!p.has(b)){p.set(b,a);queue.push(b)}}return p}
+function route(i){let p=paths(),a=[i];while(a[a.length-1]!==root&&p.has(a[a.length-1]))a.push(p.get(a[a.length-1]));return a}
+function act(i){if(mode!=='play'||i<0)return;let v=cells[i];if(!cut&&i===root){if(cool<=0){pulse=2;cool=3.5;say(T.pulse);ping(580)}else say(T.cool);return}if(cut){if(i===root||!net.has(i)){say(T.leaf);return}net.delete(i);if(paths().size!==net.size){net.add(i);say(T.leaf);return}sap=Math.min(30,sap+1);packets=packets.filter(p=>!p.path.includes(i));say(T.prune);ping(290);return}
+if(net.has(i))return;if(!v.nb.some(n=>net.has(n))){say(T.near);return}if(sap<2){say(T.low);return}sap-=2;net.add(i);ring=i;ping(420+net.size*14);if(targets.includes(i))say(T.found)}
+function update(dt){if(mode!=='play')return;age+=dt;pulse=Math.max(0,pulse-dt);cool=Math.max(0,cool-dt);nt=Math.max(0,nt-dt);sap=Math.min(30,sap+dt*.9);for(let j=0;j<3;j++){let i=targets[j];if(net.has(i)&&counts[j]<3){clocks[j]+=dt;if(clocks[j]>=2.2){clocks[j]-=2.2;let path=route(i);packets.push({path,t:0,j})}}}
+for(let k=packets.length-1;k>=0;k--){let p=packets[k];p.t+=dt*(1.55+level*.8)*(pulse>0?2:1);if(p.t>=p.path.length-1){counts[p.j]=Math.min(3,counts[p.j]+1);packets.splice(k,1);if(counts[p.j]===3){say(T.arrive);ping(780)}if(counts.every(n=>n>=3)){mode=stage===2?'end':'clear';modeAt=performance.now();sig('end',{score:(stage+1)*3});ping(900);break}}}}
+function poly(x,y,s,fill,stroke){g.beginPath();for(let k=0;k<6;k++){let a=(k*60-30)*Math.PI/180,xx=x+Math.cos(a)*s,yy=y+Math.sin(a)*s;k?g.lineTo(xx,yy):g.moveTo(xx,yy)}g.closePath();g.fillStyle=fill;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=1;g.stroke()}}
+function circ(x,y,r,color){g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fillStyle=color;g.fill()}
+function line(x,y,X,Y,col,w){g.beginPath();g.moveTo(x,y);g.lineTo(X,Y);g.strokeStyle=col;g.lineWidth=w;g.lineCap='round';g.stroke()}
+function box(x,y,w,h,r,col){g.beginPath();g.roundRect(x,y,w,h,r);g.fillStyle=col;g.fill()}
+function label(s,x,y,size,col,align='center',weight=600){g.font=weight+' '+size+'px system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif';g.textAlign=align;g.textBaseline='middle';g.fillStyle=col;g.fillText(s,x,y,340)}
+function draw(t){g.setTransform(W/360,0,0,H/640,0,0);box(0,0,360,640,0,'#171a30');box(0,0,360,66,0,'#22253c');label(T.title,17,25,24,'#f6dba3','left',750);label(T.stage+' '+(stage+1)+'/3',343,26,15,'#a6dcd1','right');for(let j=0;j<3;j++)box(17+j*110,50,103,5,3,j<=stage?'#f4bb74':'#40445c');
+box(12,73,336,60,12,'#292e47');label(T.sap+' '+Math.floor(sap),24,94,17,'#8de0c6','left');label(T.sent+' '+counts.reduce((a,b)=>a+b,0)+'/9',336,94,17,'#f3c68d','right');box(24,112,312,7,4,'#171a30');box(24,112,312*counts.reduce((a,b)=>a+b,0)/9,7,4,'#d79bce');
+box(9,140,342,365,24,'#303348');box(15,146,330,353,22,'#23283d');
+for(let i=0;i<cells.length;i++){let v=cells[i],on=net.has(i),adj=v.nb.some(n=>net.has(n)),food=targets.indexOf(i);poly(v.x,v.y,34,on?'#355c61':adj?'#303c50':'#292f43',on?'#52988e':adj?'#505c70':'#353b50');for(let k=0;k<3;k++){let a=(i*2.13+k*2.1);circ(v.x+Math.cos(a)*22,v.y+Math.sin(a)*22,1.3,'#68728266')}if(food>=0){let col=counts[food]===3?'#77d9b5':'#edb77a';circ(v.x,v.y,13+Math.sin(t/370+i)*1.5,col+'44');circ(v.x,v.y,9,col);for(let k=0;k<3;k++)circ(v.x-6+k*6,v.y+17,2.7,k<counts[food]?'#9ae4c6':'#5a5866')}}
+let p=paths();for(let [i,par] of p){if(par<0)continue;let a=cells[i],b=cells[par];line(a.x,a.y,b.x,b.y,'#427b78',13);line(a.x,a.y,b.x,b.y,'#80c4ad',7)}
+for(let i of net){let v=cells[i];circ(v.x,v.y,i===root?15:7,'#89d6bd');circ(v.x-2,v.y-2,i===root?8:3,'#c9f1c9')}
+if(pulse>0){let v=cells[root],r=17+(2-pulse)*24;g.beginPath();g.arc(v.x,v.y,r,0,Math.PI*2);g.strokeStyle='#b1f1cc';g.lineWidth=2;g.stroke()}
+for(let j=0;j<targets.length;j++){let v=cells[targets[j]],x=v.x+19,y=v.y-17;circ(x,y,11,'#20283b');circ(x,y,9,counts[j]===3?'#75c6aa':'#efbb78');label(String(counts[j]),x,y,12,'#24243a','center',750)}
+for(let p of packets){let k=Math.min(p.path.length-2,Math.floor(p.t)),f=p.t-k,a=cells[p.path[k]],b=cells[p.path[k+1]];if(!a||!b)continue;let x=a.x+(b.x-a.x)*f,y=a.y+(b.y-a.y)*f;circ(x,y,8,'#eaba7366');circ(x,y,4,'#ffdc94')}
+box(12,513,336,112,14,'#292e47');box(21,522,99,40,10,!cut?'#40776f':'#383e55');label(T.grow,70,542,15,'#e5f4dd');box(126,522,99,40,10,cut?'#926b56':'#383e55');label(T.prune,175,542,15,'#f6dfba');box(231,522,108,40,10,level>=2?'#383e55':'#59516a');label(T.boost+(level<2?' 8':''),285,542,14,'#f4d9ed');label(nt?notice:cut?T.cut:net.size>1?T.pulse:T.hint,180,592,15,nt?'#f2c47e':'#c1d9d2');
+if(mode!=='play'){box(19,208,322,225,20,'#1a2035ee');label(mode==='title'?T.title:mode==='clear'?T.done:T.end,180,251,25,'#f6dba3','center',750);label(mode==='title'?T.intro:T.sent+' '+9+'/9',180,299,17,'#e1eadc');label(mode==='title'?T.sub:T.stage+' '+(stage+1)+'/3',180,329,15,'#a9d4cc');box(42,374,276,43,12,'#40776f');label(mode==='title'?T.start:mode==='clear'?T.next:T.again,180,396,16,'#f1f5db')}
+}
+function resize(){let d=Math.min(2,devicePixelRatio||1);c.width=Math.max(1,Math.round(c.clientWidth*d));c.height=Math.max(1,Math.round(c.clientHeight*d));W=c.width;H=c.height}
+function point(e){let b=c.getBoundingClientRect();return [(e.clientX-b.left)/b.width*360,(e.clientY-b.top)/b.height*640]}
+function hit(x,y){let best=-1,dist=34;cells.forEach((v,i)=>{let d=Math.hypot(x-v.x,y-v.y);if(d<dist){dist=d;best=i}});return best}
+c.addEventListener('pointerdown',e=>{e.preventDefault();let [x,y]=point(e);if(mode!=='play'){if(mode!=='title'&&performance.now()-modeAt<700)return;if(mode==='clear')stage++;else stage=0;start();ping(520);return}if(y>=518&&y<=568){if(x<123)cut=false;else if(x<229)cut=true;else if(level<2&&sap>=8){sap-=8;level++;say(T.fast);ping(650)}else if(level<2)say(T.low);return}active=e.pointerId;prev=hit(x,y);c.setPointerCapture(e.pointerId);act(prev)});
+c.addEventListener('pointermove',e=>{if(e.pointerId!==active)return;let [x,y]=point(e),i=hit(x,y);if(i>=0&&i!==prev){prev=i;act(i)}});
+for(let ev of ['pointerup','pointercancel'])c.addEventListener(ev,e=>{if(e.pointerId===active){active=-1;prev=-1}});
+c.addEventListener('contextmenu',e=>e.preventDefault());addEventListener('resize',resize);resize();
+function frame(t){let dt=last?Math.min(.05,(t-last)/1000):0;last=t;update(dt);draw(t);requestAnimationFrame(frame)}requestAnimationFrame(frame);
+</script></body></html>
