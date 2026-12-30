@@ -41,8 +41,33 @@
     if (!r.ok) throw new Error(`${url}: ${r.status}`);
     return r.json();
   }
-  const loadIndex = () => getJson('games/index.json');
-  const loadMeta = (id) => getJson(`games/${encodeURIComponent(id)}/meta.json`);
+  // 制作時の Codex 実行記録と作品 ID を照合した分だけ、公開画面の表記を補う。
+  // 元の meta.json は保存したままにする。星くくりは GPT-6 までしか特定できない。
+  const verifiedModels = new Map([
+    ['2026-10-07-gpt-3', 'gpt-6.1-sol'],
+    ['2026-10-07-gpt-4', 'gpt-6.1-sol'],
+    ...[16, 17, 18, 19, 20, 21, 22, 23, 25, 26, 27, 28, 29, 30]
+      .map((day) => [`2026-12-${day}-gpt-1`, 'gpt-6-luna']),
+  ]);
+  function displayCredit(id, credit) {
+    if (credit?.vendor !== 'OpenAI') return credit;
+    const model = verifiedModels.get(id) ?? credit.model;
+    // 同じモデルでも旧表示名には省略・引用符の欠け・ID そのままのものがある。
+    if (model === 'gpt-6.1-sol') return { ...credit, model, name: 'GPT-6.1 Sol' };
+    if (model === 'gpt-6-luna') return { ...credit, model, name: 'GPT-6 Luna' };
+    if (id === '2026-10-07-gpt-1' && model === 'gpt-6') return { ...credit, name: 'GPT-6' };
+    return credit;
+  }
+  async function loadIndex() {
+    const index = await getJson('games/index.json');
+    for (const g of index.games) g.ai = displayCredit(g.id, g.ai);
+    return index;
+  }
+  async function loadMeta(id) {
+    const meta = await getJson(`games/${encodeURIComponent(id)}/meta.json`);
+    if (meta.credits) meta.credits = meta.credits.map((c) => c.role === 'main' ? displayCredit(meta.id, c) : c);
+    return meta;
+  }
 
   // ---------- 評価・プレイ記録（Supabase / このブラウザ） ----------
   const store = {
