@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>ポポポン！ポップコーン劇場</title>
+<style>
+html, body, canvas, * { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; padding: 0; overscroll-behavior: none; overflow: hidden; background: #2a0710; height: 100%; }
+canvas { position: fixed; left: 0; top: 0; width: 100vw; height: 100dvh; display: block; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script src="../../lib/matter-0.20.0.min.js"></script>
+<script>
+'use strict';
+for (const t of ['contextmenu', 'selectstart', 'gesturestart']) addEventListener(t, (e) => e.preventDefault(), { passive: false });
+const LANG = new URLSearchParams(location.search).get('lang') || (/^ja/i.test(navigator.language) ? 'ja' : 'en');
+const TX = {
+  ja: {
+    t1: 'ポポポン！', t2: 'ポップコーン劇場',
+    h1: '同じ色の豆を 4つ くっつけると はじける！', h2: '赤くほてった豆は 2つ でOK → れんさ！', h3: '線より上に あふれたら おしまい',
+    start: 'タップでスタート', hint: 'ゆびで ねらって、はなすと落ちる', hint2: '左上タップで つぎの豆と いれかえ', next: 'いれかえ', best: 'ベスト', toss: 'フライパンをあおる', tossed: 'それっ！',
+    chain: 'れんさ', served: 'おまちどおさま！', full: '満席！ 大入り！', seats: (n) => '満席まで あと' + n + '人', rain: '豆 ついか！', butter: 'バター！', butterGet: 'バター ゲット！',
+    danger: 'あふれる！', over: 'あふれちゃった！', guests: (n) => 'お客さん ' + n + '人', maxc: (n) => '最大 ' + n + ' れんさ', nb: 'ベスト更新！', again: 'タップでもう一度',
+    pon: ['ポン', 'ポンッ', 'パン', 'ポポン'], newc: '新しい味！', left: (n) => 'あと ' + n, hint3: 'あふれそうなら あおると 全部ほてる！', burn: 'こげ豆は となりで はじけさせて 割る',
+    pr: ['いいね！', 'すごい！', 'あつあつ！', 'とまらない！', '大ばくはつ！', 'でんせつ！'],
+  },
+  en: {
+    t1: 'POP-POP-POP!', t2: 'Popcorn Theater',
+    h1: 'Touch 4 kernels of one color to pop them!', h2: 'Red-hot kernels need only 2 → chain!', h3: 'Overflow the line and it is over',
+    start: 'Tap to start', hint: 'Aim with your finger, release to drop', hint2: 'Tap top-left to swap with the next one', next: 'Swap', best: 'Best', toss: 'Toss the pan', tossed: 'Hup!',
+    chain: 'CHAIN', served: 'Enjoy the show!', full: 'Full house!', seats: (n) => n + ' to a full house', rain: 'More kernels!', butter: 'Butter!', butterGet: 'Butter get!',
+    danger: 'Overflow!', over: 'It overflowed!', guests: (n) => n + (n === 1 ? ' guest served' : ' guests served'), maxc: (n) => 'Longest chain ' + n, nb: 'New best!', again: 'Tap to play again',
+    pon: ['POP', 'pop!', 'POP!', 'pop'], newc: 'New flavor!', left: (n) => n + ' left', hint3: 'In trouble? A toss makes them all red-hot!', burn: 'Pop next to burnt kernels to crack them',
+    pr: ['Nice!', 'Great!', 'Red hot!', 'Unstoppable!', 'Kaboom!', 'Legendary!'],
+  },
+}[LANG === 'ja' ? 'ja' : 'en'];
+document.documentElement.lang = LANG === 'ja' ? 'ja' : 'en';
+document.title = TX.t1 + TX.t2;
+const signal = (type, data = {}) => { try { parent.postMessage({ agf: type, ...data }, '*'); } catch (e) {} };
+const FONT = 'system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif';
+const { Engine, Bodies, Body, Composite } = Matter;
+const rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const TAU = Math.PI * 2;
+
+/* ---------- 保存 ---------- */
+let best = { score: 0, chain: 0, guests: 0 };
+addEventListener('message', (e) => { if (e.data && e.data.agf === 'loaded' && e.data.data) best = { ...best, ...e.data.data }; });
+signal('load');
+
+/* ---------- 画面 ---------- */
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+let wallH = 0, W = 360, H = 640, S = 1, OX = 0, DPR = 1, bg = null;
+let FLOOR = 556, LINE = 200, TOP = 138; const LX = 22, RX = 338;
+function resize() {
+  const vw = Math.max(1, innerWidth), vh = Math.max(1, innerHeight);
+  DPR = Math.min(2, devicePixelRatio || 1);
+  cv.width = Math.round(vw * DPR); cv.height = Math.round(vh * DPR);
+  H = clamp(W * vh / vw, 560, 840); S = Math.min(vw / W, vh / H); OX = (vw - W * S) / 2;
+  FLOOR = H - 88;
+  buildBg(); if (wallH !== H) { wallH = H; buildWalls(); }   // 高さが同じなら壁は作り直さない
+}
+
+/* ---------- 味 ---------- */
+const FL = [
+  { c: '#ffc21f', d: '#d98200', l: '#fff0a0', p: '#fff3c4', q: '#f3cf6a' },
+  { c: '#ff5c93', d: '#c4245f', l: '#ffc3d8', p: '#ffe0ea', q: '#ff9dbd' },
+  { c: '#35b4ff', d: '#0b6fc4', l: '#b8e6ff', p: '#def3ff', q: '#8ccfff' },
+  { c: '#5fcf52', d: '#24882a', l: '#cdf7b8', p: '#e6fbd9', q: '#a5df8b' },
+  { c: '#a36bff', d: '#6030c0', l: '#dcc8ff', p: '#efe5ff', q: '#c5a4ff' },
+  { c: '#ff8a3c', d: '#b8480c', l: '#ffd2a8', p: '#ffe7d2', q: '#ffb581' },
+];
+const BURNT = 90, BUTTER = 91;
+const mk = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')); return c; };
+const KS = 120;   // 豆スプライト（半径48）
+function kernelPath(x, r) {   // 上が少しとがった豆
+  x.beginPath(); x.moveTo(0, -r * 1.04);
+  x.bezierCurveTo(r * .62, -r * 1.02, r * 1.02, -r * .4, r * 1.0, r * .12);
+  x.bezierCurveTo(r * .98, r * .75, r * .5, r * 1.0, 0, r * 1.0);
+  x.bezierCurveTo(-r * .5, r * 1.0, -r * .98, r * .75, -r * 1.0, r * .12);
+  x.bezierCurveTo(-r * 1.02, -r * .4, -r * .62, -r * 1.02, 0, -r * 1.04); x.closePath();
+}
+function shape(x, i, r) {     // 色が見分けにくい人のための模様
+  x.beginPath();
+  if (i === 0) x.arc(0, 0, r * .8, 0, TAU);
+  else if (i === 1) { x.moveTo(0, r); x.bezierCurveTo(-r * 1.7, -r * .1, -r * .7, -r * 1.3, 0, -r * .4); x.bezierCurveTo(r * .7, -r * 1.3, r * 1.7, -r * .1, 0, r); }
+  else if (i === 2) { x.moveTo(0, -r * 1.2); x.bezierCurveTo(r * 1.3, r * .4, r * .7, r, 0, r); x.bezierCurveTo(-r * .7, r, -r * 1.3, r * .4, 0, -r * 1.2); }
+  else if (i === 3) { for (let k = 0; k < 3; k++) { const a = -Math.PI / 2 + k * TAU / 3; x.moveTo(Math.cos(a) * r * .55 + r * .55, Math.sin(a) * r * .55); x.arc(Math.cos(a) * r * .55, Math.sin(a) * r * .55, r * .55, 0, TAU); } }
+  else if (i === 4) { for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * TAU / 10, q = k % 2 ? r * .5 : r * 1.15; x.lineTo(Math.cos(a) * q, Math.sin(a) * q); } x.closePath(); }
+  else { x.moveTo(0, -r * 1.1); x.lineTo(r, 0); x.lineTo(0, r * 1.1); x.lineTo(-r, 0); x.closePath(); }
+}
+function face(x, mood, s) {
+  x.strokeStyle = x.fillStyle = '#4a1a10'; x.lineWidth = 4 * s; x.lineCap = x.lineJoin = 'round';
+  if (mood === 0) {
+    for (const m of [-1, 1]) { x.beginPath(); x.ellipse(m * 15 * s, 2 * s, 4.6 * s, 6.2 * s, 0, 0, TAU); x.fill(); }
+    x.beginPath(); x.arc(0, 9 * s, 6 * s, .25, Math.PI - .25); x.stroke();
+  } else {
+    for (const m of [-1, 1]) { x.beginPath(); x.moveTo(m * 21 * s, -5 * s); x.lineTo(m * 11 * s, 1 * s); x.lineTo(m * 21 * s, 7 * s); x.stroke(); }
+    x.beginPath(); x.ellipse(0, 16 * s, 6 * s, 7 * s, 0, 0, TAU); x.fill();
+  }
+}
+const kSpr = FL.map((f, i) => [0, 1].map((hot) => mk(KS, KS, (x) => {
+  x.translate(60, 60); kernelPath(x, 48);
+  const gr = x.createRadialGradient(-16, -20, 4, 0, 4, 58);
+  gr.addColorStop(0, f.l); gr.addColorStop(.35, f.c); gr.addColorStop(.8, f.c); gr.addColorStop(1, f.d);
+  x.fillStyle = gr; x.fill(); x.save(); x.clip();
+  x.fillStyle = 'rgba(255,255,255,.75)'; x.beginPath(); x.ellipse(0, -46, 21, 12, 0, 0, TAU); x.fill();
+  x.save(); x.translate(0, 34); x.fillStyle = f.d; x.globalAlpha = .55; shape(x, i, 9); x.fill(); x.restore();
+  x.restore(); x.lineWidth = 4; x.strokeStyle = hot ? '#ff3a10' : f.d; kernelPath(x, 47); x.stroke();
+  x.fillStyle = 'rgba(255,255,255,.7)'; x.beginPath(); x.ellipse(-24, -18, 7, 12, .6, 0, TAU); x.fill();
+  if (hot) { x.fillStyle = 'rgba(255,60,20,.5)'; for (const m of [-1, 1]) { x.beginPath(); x.ellipse(m * 28, 12, 9, 6, 0, 0, TAU); x.fill(); } }
+  face(x, hot, 1);
+})));
+const burntSpr = mk(KS, KS, (x) => {
+  x.translate(60, 60); kernelPath(x, 47); const gr = x.createRadialGradient(-14, -18, 4, 0, 0, 56);
+  gr.addColorStop(0, '#8b7a74'); gr.addColorStop(.5, '#4a3b38'); gr.addColorStop(1, '#241a19'); x.fillStyle = gr; x.fill();
+  x.lineWidth = 4; x.strokeStyle = '#191010'; x.stroke();
+  x.strokeStyle = '#ddd0c8'; x.lineWidth = 5; x.lineCap = 'round';
+  for (const m of [-1, 1]) { x.beginPath(); x.moveTo(m * 22, -2); x.lineTo(m * 9, 3); x.stroke(); }
+  x.beginPath(); x.arc(0, 26, 8, Math.PI + .3, TAU - .3); x.stroke();
+});
+const butterSpr = mk(KS, KS, (x) => {
+  x.translate(60, 60); x.fillStyle = '#e8a800'; x.beginPath(); x.roundRect(-42, -26, 84, 66, 14); x.fill();
+  const gr = x.createLinearGradient(0, -40, 0, 30); gr.addColorStop(0, '#fffbd0'); gr.addColorStop(1, '#ffe04a');
+  x.fillStyle = gr; x.beginPath(); x.roundRect(-42, -38, 84, 64, 14); x.fill();
+  x.fillStyle = '#fff'; x.beginPath(); x.roundRect(-32, -31, 40, 9, 5); x.fill(); face(x, 0, 1.1);
+  x.fillStyle = 'rgba(255,120,90,.5)'; for (const m of [-1, 1]) { x.beginPath(); x.ellipse(m * 28, 13, 7, 5, 0, 0, TAU); x.fill(); }
+});
+// はじけた後（ふわふわ）。味ごとに3種類
+const pSpr = FL.map((f) => [0, 1, 2].map((v) => mk(140, 140, (x) => {
+  x.translate(70, 70); const n = 6, b = [];
+  for (let i = 0; i < n; i++) { const a = i / n * TAU + v * .5, q = 25 + ((i * 7 + v * 5) % 4) * 3; b.push([Math.cos(a) * q, Math.sin(a) * q, 21 + ((i * 5 + v * 3) % 5) * 2]); }
+  b.push([0, -4, 28]);
+  x.fillStyle = f.d; for (const [a, c, r] of b) { x.beginPath(); x.arc(a, c + 2, r + 3, 0, TAU); x.fill(); }
+  for (const [a, c, r] of b) {
+    const gr = x.createRadialGradient(a - r * .3, c - r * .45, 1, a, c, r);
+    gr.addColorStop(0, '#ffffff'); gr.addColorStop(.55, f.p); gr.addColorStop(1, f.q); x.fillStyle = gr; x.beginPath(); x.arc(a, c, r, 0, TAU); x.fill();
+  }
+  x.fillStyle = f.c; for (const [a, c] of [[-6, 8], [10, 4]]) { x.beginPath(); x.ellipse(a, c, 5, 8, a, 0, TAU); x.fill(); }
+})));
+const glowSpr = mk(128, 128, (x) => { const gr = x.createRadialGradient(64, 64, 8, 64, 64, 64); gr.addColorStop(0, 'rgba(255,190,60,1)'); gr.addColorStop(.45, 'rgba(255,90,20,.55)'); gr.addColorStop(1, 'rgba(255,40,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); });
+
+/* ---------- お客さん ---------- */
+const AN = [
+  { c: '#b9804f', e: 'round', m: '#f1d8b8' }, { c: '#fff4f0', e: 'long', m: '#ffd9e0' }, { c: '#f7a24a', e: 'cat', m: '#fff0dc' },
+  { c: '#ffffff', e: 'panda', m: '#ffffff' }, { c: '#ffb3c6', e: 'pig', m: '#ff8fab' }, { c: '#8bd46a', e: 'frog', m: '#d5f5b8' },
+  { c: '#ffe066', e: 'chick', m: '#ff9d2e' }, { c: '#5d7fb8', e: 'peng', m: '#ffffff' },
+];
+function animal(x, y, r, i, happy, t) {
+  const a = AN[i % AN.length], ln = '#4a2a22';
+  g.save(); g.translate(x, y); g.lineWidth = 1.6; g.strokeStyle = ln; g.lineJoin = 'round';
+  const ci = (cx, cy, q, f, st = true) => { g.beginPath(); g.arc(cx * r, cy * r, q * r, 0, TAU); g.fillStyle = f; g.fill(); if (st) g.stroke(); };
+  g.fillStyle = a.c; g.beginPath(); g.ellipse(0, r * 1.45, r * .85, r * .8, 0, 0, TAU); g.fill(); g.stroke();
+  if (a.e === 'round' || a.e === 'panda') for (const m of [-1, 1]) ci(m * .72, -.72, .32, a.e === 'panda' ? '#33303a' : a.c);
+  if (a.e === 'long') for (const m of [-1, 1]) { g.save(); g.rotate(m * (.22 + (happy ? Math.sin(t * 14) * .12 : 0))); g.fillStyle = a.c; g.beginPath(); g.ellipse(m * r * .2, -r * 1.25, r * .24, r * .62, 0, 0, TAU); g.fill(); g.stroke(); g.fillStyle = a.m; g.beginPath(); g.ellipse(m * r * .2, -r * 1.2, r * .11, r * .42, 0, 0, TAU); g.fill(); g.restore(); }
+  if (a.e === 'cat' || a.e === 'pig') for (const m of [-1, 1]) { g.fillStyle = a.c; g.beginPath(); g.moveTo(m * r * .3, -r * .8); g.lineTo(m * r * .86, -r * 1.22); g.lineTo(m * r * .95, -r * .3); g.closePath(); g.fill(); g.stroke(); }
+  if (a.e === 'frog') for (const m of [-1, 1]) ci(m * .5, -.8, .34, a.c);
+  if (a.e === 'chick') { g.fillStyle = a.c; g.beginPath(); g.moveTo(-r * .2, -r * .9); g.lineTo(-r * .1, -r * 1.35); g.lineTo(r * .06, -r * 1); g.lineTo(r * .26, -r * 1.25); g.lineTo(r * .24, -r * .9); g.fill(); g.stroke(); }
+  ci(0, 0, 1, a.c);
+  if (a.e === 'peng') { g.fillStyle = '#fff'; g.beginPath(); g.ellipse(0, r * .18, r * .72, r * .68, 0, 0, TAU); g.fill(); }
+  if (a.e === 'panda') for (const m of [-1, 1]) ci(m * .38, -.06, .27, '#33303a', false);
+  if (['round', 'long', 'cat', 'panda'].includes(a.e)) { g.fillStyle = a.m; g.beginPath(); g.ellipse(0, r * .36, r * .42, r * .32, 0, 0, TAU); g.fill(); g.fillStyle = ln; g.beginPath(); g.ellipse(0, r * .22, r * .12, r * .08, 0, 0, TAU); g.fill(); }
+  if (a.e === 'pig') { g.fillStyle = a.m; g.beginPath(); g.ellipse(0, r * .28, r * .32, r * .23, 0, 0, TAU); g.fill(); g.stroke(); g.fillStyle = ln; for (const m of [-1, 1]) { g.beginPath(); g.arc(m * r * .11, r * .28, r * .06, 0, TAU); g.fill(); } }
+  if (a.e === 'chick' || a.e === 'peng') { g.fillStyle = '#ff9d2e'; g.beginPath(); g.moveTo(-r * .2, r * .14); g.lineTo(r * .2, r * .14); g.lineTo(0, r * .42); g.closePath(); g.fill(); g.stroke(); }
+  const ey = a.e === 'frog' ? -.8 : -.06, ex = a.e === 'frog' ? .5 : .38;
+  g.fillStyle = g.strokeStyle = a.e === 'panda' ? '#fff' : ln; g.lineWidth = 2; g.lineCap = 'round';
+  for (const m of [-1, 1]) { g.beginPath(); if (happy) { g.arc(m * ex * r, (ey + .08) * r, r * .16, Math.PI, TAU); g.stroke(); } else { g.arc(m * ex * r, ey * r, r * .11, 0, TAU); g.fill(); } }
+  g.strokeStyle = ln; if (a.e !== 'chick' && a.e !== 'peng') { g.beginPath(); if (happy) { g.fillStyle = '#d2344a'; g.arc(0, r * .5, r * .2, 0, Math.PI); g.closePath(); g.fill(); } else g.arc(0, r * .46, r * .14, .2, Math.PI - .2); g.stroke(); }
+  g.fillStyle = 'rgba(255,90,110,.35)'; for (const m of [-1, 1]) { g.beginPath(); g.arc(m * r * .68, r * .25, r * .16, 0, TAU); g.fill(); }
+  g.restore();
+}
+
+/* ---------- 背景 ---------- */
+function buildBg() {
+  bg = mk(cv.width, cv.height, (x) => {
+    const vw = cv.width / DPR, vh = cv.height / DPR; x.scale(DPR, DPR);
+    x.fillStyle = '#5a0f1f'; x.fillRect(0, 0, vw, vh);
+    const n = Math.ceil(vw / 36);
+    for (let i = 0; i < n; i++) { const gr = x.createLinearGradient(i * 36, 0, i * 36 + 36, 0); gr.addColorStop(0, '#430815'); gr.addColorStop(.45, '#9c1f36'); gr.addColorStop(1, '#430815'); x.fillStyle = gr; x.fillRect(i * 36, 0, 37, vh); }
+    const sh = x.createLinearGradient(0, 0, 0, vh); sh.addColorStop(0, 'rgba(20,0,10,.55)'); sh.addColorStop(.3, 'rgba(20,0,10,.1)'); sh.addColorStop(1, 'rgba(20,0,10,.6)'); x.fillStyle = sh; x.fillRect(0, 0, vw, vh);
+    x.translate(OX, 0); x.scale(S, S);
+    // カウンター
+    x.fillStyle = '#2b1020'; x.beginPath(); x.roundRect(8, TOP - 12, 344, H - TOP + 30, 18); x.fill();
+    const fr = x.createLinearGradient(0, TOP, 0, H); fr.addColorStop(0, '#ff5a4d'); fr.addColorStop(1, '#b81d2e');
+    x.fillStyle = fr; x.beginPath(); x.roundRect(10, TOP - 10, 340, H - TOP + 30, 16); x.fill();
+    // ガラスの中
+    const gl = x.createLinearGradient(0, TOP, 0, FLOOR); gl.addColorStop(0, '#3a2348'); gl.addColorStop(.6, '#4a2a45'); gl.addColorStop(1, '#6b3336');
+    x.fillStyle = gl; x.beginPath(); x.roundRect(LX - 2, TOP, RX - LX + 4, FLOOR - TOP + 4, [10, 10, 26, 26]); x.fill();
+    x.fillStyle = 'rgba(255,220,150,.06)'; x.beginPath(); x.moveTo(110, TOP); x.lineTo(250, TOP); x.lineTo(320, FLOOR); x.lineTo(40, FLOOR); x.fill();
+    // 鍋の底
+    const pn = x.createLinearGradient(0, FLOOR - 4, 0, FLOOR + 14); pn.addColorStop(0, '#e8ecf4'); pn.addColorStop(.4, '#8d95a8'); pn.addColorStop(1, '#4b5163');
+    x.strokeStyle = pn; x.lineWidth = 8; x.lineJoin = 'round'; x.beginPath(); x.moveTo(LX - 2, FLOOR - 70); x.lineTo(LX - 2, FLOOR - 24); x.lineTo(LX + 24, FLOOR + 4); x.lineTo(RX - 24, FLOOR + 4); x.lineTo(RX + 2, FLOOR - 24); x.lineTo(RX + 2, FLOOR - 70); x.stroke();
+  });
+}
+
+/* ---------- 物理 ---------- */
+const engine = Engine.create({ positionIterations: 8, velocityIterations: 6 }); engine.gravity.y = 1.5;
+let walls = [];
+function buildWalls() {
+  if (walls.length) Composite.remove(engine.world, walls);
+  const o = { isStatic: true, friction: .08, restitution: .15 };
+  walls = [Bodies.rectangle(180, FLOOR + 100, 900, 200, o), Bodies.rectangle(LX - 100, FLOOR - 500, 200, 1600, o), Bodies.rectangle(RX + 100, FLOOR - 500, 200, 1600, o),
+    Bodies.rectangle(180, TOP - 100, 900, 200, o)];
+  for (const m of [-1, 1]) { const b = Bodies.rectangle(m < 0 ? LX + 2 : RX - 2, FLOOR - 2, 60, 60, { ...o, angle: Math.PI / 4 }); Body.setPosition(b, { x: m < 0 ? LX - 14 : RX + 14, y: FLOOR + 14 }); walls.push(b); }
+  Composite.add(engine.world, walls);
+}
+
+/* ---------- 音 ---------- */
+let aSeed = 7; const aRnd = () => (aSeed = (aSeed * 16807) % 2147483647) / 2147483647;   // 音はゲームの乱数を使わない
+const vrnd = (a, b) => a + aRnd() * (b - a);
+let ac = null, master, music, noiseBuf;
+function initAudio() {
+  try {
+    if (!ac) {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      const cp = ac.createDynamicsCompressor(); cp.connect(ac.destination);
+      master = ac.createGain(); master.gain.value = .5; master.connect(cp);
+      music = ac.createGain(); music.gain.value = .34; music.connect(cp);
+      noiseBuf = ac.createBuffer(1, ac.sampleRate * .5, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (ac.state !== 'running') ac.resume();
+  } catch (e) { ac = null; }
+}
+function tone(f, t, d, v, type = 'triangle', f2, out) {
+  if (!ac) return; const o = ac.createOscillator(), a = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+  a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(v, t + .004); a.gain.exponentialRampToValueAtTime(.0008, t + d); o.connect(a); a.connect(out || master); o.start(t); o.stop(t + d + .02);
+}
+function noise(t, d, v, f, q = 1, type = 'bandpass', f2, out) {
+  if (!ac) return; const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = d > .45; const b = ac.createBiquadFilter(); b.type = type; b.frequency.setValueAtTime(f, t); if (f2) b.frequency.exponentialRampToValueAtTime(f2, t + d); b.Q.value = q;
+  const a = ac.createGain(); a.gain.setValueAtTime(v, t); a.gain.exponentialRampToValueAtTime(.0008, t + d); s.connect(b); b.connect(a); a.connect(out || master); s.start(t, aRnd() * .2); s.stop(t + d + .02);
+}
+const PENTA = [0, 2, 4, 7, 9];
+const note = (n) => 261.63 * Math.pow(2, (Math.floor(n / 5) * 12 + PENTA[((n % 5) + 5) % 5]) / 12);
+let popN = 0;
+const sfx = {
+  drop() { if (ac) tone(520, ac.currentTime, .09, .16, 'sine', 260); },
+  land(v) { if (ac) { tone(vrnd(700, 950), ac.currentTime, .05, clamp(v * .02, .02, .1), 'triangle', 400); } },
+  fuse(c) { if (ac) { const t = ac.currentTime; noise(t, .28, .16, 2500, 2, 'bandpass', 6500); tone(note(c + 2), t, .26, .1, 'square', note(c + 2) * 1.5); } },
+  pop(c) { if (!ac) return; const t = ac.currentTime, n = Math.min(18, c + (popN++ % 4)); noise(t, .09, .7, vrnd(900, 1500), .8); tone(170, t, .1, .5, 'sine', 60); tone(note(n) * 1.5, t, .16, .22, 'triangle', note(n) * 2); },
+  toss() { if (ac) { const t = ac.currentTime; noise(t, .4, .5, 300, 1, 'bandpass', 2400); tone(120, t, .22, .5, 'sine', 320); } },
+  crack() { if (ac) { const t = ac.currentTime; noise(t, .12, .5, 3200, 1.5); tone(300, t, .1, .2, 'square', 90); } },
+  butter() { if (ac) { const t = ac.currentTime; noise(t, .5, .4, 5200, 1.2); [0, 2, 4, 5, 7].forEach((n, i) => tone(note(n + 3), t + i * .05, .22, .2)); } },
+  serve() { if (ac) { const t = ac.currentTime; [5, 7, 9, 10, 12].forEach((n, i) => { tone(note(n), t + i * .08, .3, .2); tone(note(n - 3), t + i * .08, .3, .1, 'square'); }); } },
+  rain() { if (ac) { const t = ac.currentTime; noise(t, .5, .2, 1800, 3); } },
+  warn() { if (ac) tone(880, ac.currentTime, .12, .13, 'square', 700); },
+  over() { if (ac) { const t = ac.currentTime; [7, 5, 3, 0].forEach((n, i) => tone(note(n), t + i * .16, .32, .22, 'triangle')); } },
+  end() { if (ac) { const t = ac.currentTime; [0, 2, 4, 5, 7, 10].forEach((n, i) => tone(note(n), t + i * .07, .5, .16)); } },
+};
+// 劇場らしい、はずむラグタイム。連鎖しているあいだはメロディとシンバルが重なる
+const CH = [[0, 4, 7], [9, 13, 16], [2, 5, 9], [7, 11, 17], [0, 4, 7], [9, 13, 16], [2, 5, 9], [7, 11, 14]];
+const MEL = [12, 0, 16, 14, 0, 12, 9, 0, 13, 0, 16, 19, 0, 16, 13, 0, 14, 0, 17, 21, 0, 17, 14, 12, 11, 0, 14, 17, 19, 0, 17, 14, 16, 0, 19, 24, 0, 19, 16, 0, 21, 0, 19, 16, 13, 0, 9, 0, 14, 17, 0, 14, 17, 0, 21, 17, 19, 0, 17, 14, 11, 0, 7, 0];
+let mNext = 0, mStep = 0;
+const hz = (s) => 130.81 * Math.pow(2, s / 12);
+function musicTick() {
+  if (!ac || ac.state !== 'running') return; const now = ac.currentTime; if (mNext < now) mNext = now + .05;
+  const e8 = 60 / 138 / 2, hotM = chain >= 2 && G === 'play';
+  while (mNext < now + .14) {
+    const st = mStep % 64, c = CH[st >> 3], k = st % 8, t = mNext + (k % 2 ? e8 * .28 : 0);
+    if (k % 4 === 0) tone(hz(c[k === 4 ? 2 : 0] - 12), t, .2, .55, 'triangle', 0, music);
+    if (k % 4 === 2) for (const n of c) tone(hz(n + 12), t, .1, .13, 'square', 0, music);
+    if (k % 2 === 1 || hotM) noise(t, .04, hotM ? .22 : .12, 8000, 1, 'highpass', 0, music);
+    if (k === 2 || k === 6) noise(t, .07, .2, 1800, .7, 'bandpass', 0, music);
+    const m = MEL[st]; if (m && (hotM || (mStep % 128) < 64)) { tone(hz(m + 12), t, .2, hotM ? .34 : .2, 'triangle', 0, music); if (hotM) tone(hz(m + 24), t, .14, .1, 'square', 0, music); }
+    mNext += e8; mStep++;
+  }
+}
+
+/* ---------- ゲーム ---------- */
+let G = 'title', T = 0, ks = [], pops = [], parts = [], floats = [], rings = [], words = [];
+let score = 0, shown = 0, chain = 0, maxChain = 0, lastPop = -9, nextGid = 1, groups = {};
+let aim = 180, held = 0, nxt = 0, cool = 0, idle = 0, dragging = false, tossN = 1, tossT = 0;
+let served = 0, need = 12, fill = 0, cust = 0, custT = 0, fav = 0, happyT = 0, shake = 0, flash = 0, warm = 0, danger = 0, overT = 0, hintT = 0, rainQ = [], rainT = 0, bannerT = 0, banner = '', banner2 = '', newBest = false, finaleT = 0, wt = 0, butterGiven = 0;
+// 難しさの調整値
+const P = { te: 5, th: .5, need: 14, needInc: 4, nc: 4, nh: 2, kick: 1, hot: 1.3, hotMin: .7, hotDec: .06, c5: 1, c6: 3, rain0: 10, rainMin: 3.4, rainDec: .7, n0: 4, nInc: .85, nMax: 16, burn: .08, burnMax: .55, reach: 7 };
+const nCol = () => (served >= P.c6 ? 6 : served >= P.c5 ? 5 : 4);
+const rainEvery = () => Math.max(P.rainMin, P.rain0 - served * P.rainDec);
+let feedT = 10;
+function feed() {
+  const n = Math.min(P.nMax, Math.floor(P.n0 + served * P.nInc)) + (ks.length < 20 ? 5 : 0), bs = served < 2 ? 0 : Math.min(P.burnMax, served * P.burn);
+  for (let i = 0; i < n; i++) rainQ.push(Math.random() < bs ? BURNT : Math.floor(rnd(nCol()))); rainT = 0; sfx.rain(); feedT = rainEvery();
+}
+const needOf = (n) => P.need + n * P.needInc;
+const dropLimit = () => Math.max(2.4, 6 - served * .35);
+let bag = [];
+function draw1() { if (!bag.length) { const n = nCol(); for (let i = 0; i < n * 2; i++) bag.push(i % n); bag.sort(() => Math.random() - .5); } return bag.pop(); }
+function addK(f, x, y, vy = 0) {
+  const r = f === BUTTER ? 21 : f === BURNT ? 18 : rnd(18.5, 21.5);
+  const b = Bodies.circle(x, y, r, { restitution: .22, friction: .04, frictionStatic: .1, frictionAir: .008, density: .001, slop: .03 });
+  b.angle = 0; Body.setVelocity(b, { x: 0, y: vy }); Body.setAngularVelocity(b, rnd(-.04, .04));
+  Composite.add(engine.world, b);
+  const k = { b, f, r, hot: 0, hotM: 1, fuse: -1, gid: 0, live: false, born: T, sq: 0, pv: 0, over: 0 }; ks.push(k); return k;
+}
+function rmK(k) { Composite.remove(engine.world, k.b); k.dead = true; }
+function seedPot() {
+  for (const k of ks) Composite.remove(engine.world, k.b); ks = [];
+  const cs = [0, 1, 2, 3].sort(() => Math.random() - .5), A = cs[0], grid = [], fix = { 17: A, 10: A, 18: A, 9: cs[1], 2: cs[1], 16: cs[2], 15: cs[2], 11: cs[3], 12: cs[3], 19: cs[1], 20: cs[1] };
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 7; i++) {
+    const n = j * 7 + i; let f = fix[n], c = 0;
+    if (f === undefined) do f = cs[1 + Math.floor(rnd(3))]; while (++c < 9 && (grid[n - 1] === f || grid[n - 7] === f || fix[n + 1] === f || fix[n + 7] === f));
+    grid.push(f); addK(f, LX + 26 + i * 43 + (j % 2) * 12 + rnd(-1, 1), FLOOR - 28 - j * 42);
+  }
+  for (let i = 0; i < 50; i++) Engine.update(engine, 1000 / 60);   // 落ちつかせてから、4つ続きが無いか調べる
+  for (const k of ks) { const set = new Set([k]), st = [k]; while (st.length) { const a = st.pop(); for (const o of ks) if (o.f === k.f && !set.has(o) && near(a, o, 4)) { set.add(o); st.push(o); } } if (set.size >= P.nc) return -1; }
+  for (const k of ks) k.live = true;
+  return A;
+}
+function reset() {
+  for (const k of ks) Composite.remove(engine.world, k.b);
+  Engine.clear(engine); Matter.Common._nextId = 0; buildWalls();   // 物理を毎回まっさらから始める
+  ks = []; pops = []; parts = []; floats = []; rings = []; words = []; groups = {}; rainQ = []; bag = [];
+  score = shown = chain = maxChain = served = fill = danger = overT = finaleT = shake = flash = warm = cool = idle = 0; need = needOf(0); tossN = 1; tossT = 0; butterGiven = 0;
+  cust = Math.floor(rnd(8)); fav = Math.floor(rnd(4)); custT = 0; newBest = false; held = draw1(); nxt = draw1(); aim = 180; hintT = 12; bannerT = 0; feedT = P.rain0;
+  // はじめの豆。まんなかに同じ色を3つ、そのとなりに2つ組をならべ、最初の1個で連鎖が起きるようにする
+  let A = 0; for (let tr = 0; tr < 10; tr++) { A = seedPot(); if (A >= 0) break; }
+  if (A < 0) A = held; held = A;
+  G = 'play'; signal('start');
+}
+function say(a, b = '', t = 1.5) { banner = a; banner2 = b; bannerT = t; }
+function drop() {
+  if (cool > 0 || G !== 'play') return;
+  const r = 20; addK(held, clamp(aim, LX + r + 2, RX - r - 2), TOP + 26, 5); sfx.drop();
+  held = nxt; nxt = draw1(); cool = .34; idle = 0;
+}
+function swap() { if (cool > .1) return; const a = held; held = nxt; nxt = a; swT = 1; if (ac) { tone(620, ac.currentTime, .07, .14, 'sine', 900); tone(900, ac.currentTime + .06, .07, .12, 'sine', 620); } }
+let swT = 0;
+function toss() {
+  if (tossN <= 0 || G !== 'play' || tossT > 0) return; tossN--; tossT = 1; sfx.toss(); shake = 9;
+  for (const k of ks) { Body.setVelocity(k.b, { x: rnd(-5, 5) + (180 - k.b.position.x) * .025, y: -rnd(9, 15) }); k.live = true; k.over = 0; if (k.f < 90 && k.fuse < 0) { k.hot = k.hotM = P.th; } }
+  warm = 1; say(TX.tossed, '', .9);
+  danger = 0;
+}
+const near = (a, b, m) => { const dx = a.b.position.x - b.b.position.x, dy = a.b.position.y - b.b.position.y, d = a.r + b.r + m; return dx * dx + dy * dy < d * d; };
+function ignite(list, hot) {
+  const gid = nextGid++; if (hot || T - lastPop < .5) chain++; else chain = 1;
+  lastPop = T; groups[gid] = { n: 0, chain, x: 0, y: 0, left: list.length, pts: 0 };
+  list.sort((a, b) => b.b.position.y - a.b.position.y);
+  list.forEach((k, i) => { k.fuse = .3 + i * .055; k.gid = gid; k.sq = .5; groups[gid].left; });
+  sfx.fuse(chain);
+}
+function detect() {
+  const n = ks.length, seen = new Set();
+  for (const k of ks) if (!k.live && !k.dead) {
+    if (k.b.position.y + k.r > FLOOR - 4) k.live = true; else for (const o of ks) if (o !== k && near(k, o, 1.5)) { k.live = true; break; }
+    if (k.live) { sfx.land(6); k.sq = 1; if (k.f === BUTTER) melt(k); }
+  }
+  for (const k of ks) {
+    if (k.dead || !k.live || k.f >= 90 || seen.has(k)) continue;
+    const st = [k], grp = []; seen.add(k); let hot = false, lit = 0;
+    while (st.length) { const a = st.pop(); grp.push(a); if (a.hot > 0) hot = true; if (a.fuse >= 0) lit = a.gid; for (const o of ks) if (!o.dead && o.live && o.f === k.f && !seen.has(o) && near(a, o, 3)) { seen.add(o); st.push(o); } }
+    if (lit) { let i = 0; for (const a of grp) if (a.fuse < 0) { a.fuse = .22 + .05 * i++; a.gid = lit; groups[lit].left++; } }
+    else if (grp.length >= P.nc || (hot && grp.length >= P.nh)) ignite(grp, hot);
+  }
+}
+function melt(k) {   // バター: まわりを、いちばん近い豆の味に染める
+  let bd = 1e9, bk = null;
+  for (const o of ks) if (o !== k && !o.dead && o.f < 90) { const d = Math.hypot(o.b.position.x - k.b.position.x, o.b.position.y - k.b.position.y); if (d < bd) { bd = d; bk = o; } }
+  const p = k.b.position; rings.push({ x: p.x, y: p.y, r: 10, m: 95, t: 0, c: '#ffe768' }); sfx.butter(); say(TX.butter, '', 1);
+  for (let i = 0; i < 22; i++) { const a = rnd(TAU), v = rnd(60, 260); parts.push({ x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, t: 0, l: rnd(.4, .8), r: rnd(3, 6), c: '#ffe15a' }); }
+  if (bk) for (const o of ks) if (o !== k && !o.dead && o.fuse < 0 && Math.hypot(o.b.position.x - p.x, o.b.position.y - p.y) < 74) { o.f = bk.f; o.sq = 1; o.hot = 3; o.hotM = 3; }
+  rmK(k);
+}
+function popK(k) {
+  const p = k.b.position, gr = groups[k.gid] || { n: 0, chain: 1, left: 1, pts: 0 }, c = gr.chain;
+  rmK(k); gr.n++; gr.x = (gr.x || 0) + p.x; gr.y = (gr.y || 0) + p.y; gr.left--;
+  const pts = 10 * c; score += pts; gr.pts += pts; lastPop = T; maxChain = Math.max(maxChain, c);
+  sfx.pop(c); shake = Math.min(12, shake + 1.6 + c * .25); warm = Math.min(1, warm + .1 + c * .02);
+  const hotL = Math.max(P.hotMin, P.hot - c * P.hotDec);
+  for (const o of ks) {
+    if (o.dead || o === k) continue; const dx = o.b.position.x - p.x, dy = o.b.position.y - p.y, d = Math.hypot(dx, dy) || 1;
+    if (d < k.r + o.r + P.reach) {
+      if (o.f === BURNT) { crack(o); continue; }
+      const f = (4.2 * (1 - d / 95) + 1.2) * P.kick; Body.setVelocity(o.b, { x: o.b.velocity.x + dx / d * f, y: o.b.velocity.y + dy / d * f - 1.1 });
+      if (o.f < 90 && o.fuse < 0) { if (o.hot <= 0) o.sq = .7; o.hot = hotL; o.hotM = hotL; o.live = true; }
+    }
+  }
+  rings.push({ x: p.x, y: p.y, r: 14, m: 58, t: 0, c: FL[k.f].l });
+  const big = c >= 4 && Math.random() < .07;
+  pops.push({ x: p.x, y: p.y, f: k.f, v: Math.floor(rnd(3)), t: 0, vx: rnd(-150, 150), vy: rnd(-420, -240), a: rnd(TAU), va: rnd(-7, 7), z: big ? 1 : 0, d: rnd(.42, .7), sx: 0, sy: 0 });
+  for (let i = 0; i < 5; i++) { const a = rnd(TAU), v = rnd(80, 280); parts.push({ x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, l: rnd(.25, .5), r: rnd(2, 4.5), c: i % 2 ? FL[k.f].c : '#fff' }); }
+  if (Math.random() < .5) words.push({ x: p.x + rnd(-14, 14), y: p.y - 12, t: 0, s: pick(TX.pon), z: rnd(15, 21), a: rnd(-.35, .35), c: FL[k.f].l });
+  if (gr.left <= 0 && gr.n) {
+    floats.push({ x: clamp(gr.x / gr.n, 60, 300), y: gr.y / gr.n - 8, t: 0, s: '+' + gr.pts, z: Math.min(30, 13 + gr.pts / 22) });
+    if (floats.length > 6) floats.splice(0, floats.length - 6);
+    if ((gr.n >= 6 || (c >= 6 && c % 6 === 0)) && nxt !== BUTTER && held !== BUTTER) { nxt = BUTTER; floats.push({ x: 84, y: TOP + 44, t: -.1, s: TX.butterGet, z: 20 }); }
+    delete groups[k.gid];
+  }
+}
+function crack(o) { const p = o.b.position; rmK(o); score += 30; sfx.crack(); if (G === 'play') floats.push({ x: p.x, y: p.y, t: 0, s: '+30', z: 14 }); for (let i = 0; i < 9; i++) { const a = rnd(TAU), v = rnd(60, 220); parts.push({ x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, l: rnd(.3, .6), r: rnd(3, 6), c: '#3a2c2a' }); } }
+const BX = 236, BY = 88;
+function arrive(o) {
+  if (G !== 'play') return; fill += o.f === fav ? 2 : 1; custT = Math.max(custT, 1); bump = 1;
+  if (fill >= need) serve();
+}
+let bump = 0;
+function serve() {
+  served++; score += 200 + served * 50; happyT = 1.5; sfx.serve(); if (served % P.te === 0) tossN = Math.min(3, tossN + 1);
+  const oldC = nCol();
+  for (let i = 0; i < 26; i++) parts.push({ x: 290, y: 84, vx: rnd(-190, 120), vy: rnd(-200, 60), t: 0, l: rnd(.5, 1.1), r: rnd(3, 6), c: FL[Math.floor(rnd(6))].c });
+  fill = 0; need = needOf(served);
+  const isNew = served === P.c5 || served === P.c6; if (isNew) bag = [oldC - 1, ...bag];
+  if (served === 10) { score += 5000; floats.push({ x: 180, y: 300, t: -.3, s: '+5000', z: 40 }); for (const k of ks) if (k.f < 90 && k.fuse < 0) { k.hot = 4; k.hotM = 4; } }
+  say(served === 10 ? TX.full : TX.served, isNew ? TX.newc : '', 1.6);
+  if (served === 2) say(TX.served, TX.burn, 2.6);
+}
+function gameOver() {
+  G = 'over'; overT = 0; finaleT = .5; sfx.over(); newBest = score > best.score;
+  chain = 1;
+}
+function finishOver() {
+  newBest = score > best.score; best = { score: Math.max(best.score, score), chain: Math.max(best.chain, maxChain), guests: Math.max(best.guests, served) };
+  signal('save', { data: best }); signal('end', { score }); G = 'result'; overT = 0; sfx.end();
+}
+
+function update(dt) {
+  T += dt; musicTick();
+  shake *= Math.pow(.002, dt); flash = Math.max(0, flash - dt * 3); warm = Math.max(0, warm - dt * .45); bump = Math.max(0, bump - dt * 6); swT = Math.max(0, swT - dt * 5); bannerT = Math.max(0, bannerT - dt); hintT = Math.max(0, hintT - dt); happyT = Math.max(0, happyT - dt); custT += dt; tossT = Math.max(0, tossT - dt * 1.6);
+  shown += (score - shown) * Math.min(1, dt * 10); if (score - shown < 1) shown = score;
+  if (G !== 'title') Engine.update(engine, dt * 1000);
+  for (const k of ks) {
+    k.sq = Math.max(0, k.sq - dt * 4.5); if (k.hot > 0) { k.hot -= dt; if (Math.random() < dt * 2.5) parts.push({ x: k.b.position.x + rnd(-8, 8), y: k.b.position.y - 14, vx: rnd(-8, 8), vy: -45, t: 0, l: .6, r: rnd(3, 6), c: 'rgba(255,240,225,.35)', st: 1 }); }
+  }
+  if (G === 'play') {
+    cool -= dt; idle += dt;
+    if (idle > dropLimit() && cool <= 0) drop();
+    feedT -= dt * (ks.length < 20 && !rainQ.length ? 3 : 1); if (feedT <= 0) feed();
+    if (rainQ.length) { rainT -= dt; if (rainT <= 0) { rainT = .09; addK(rainQ.pop(), rnd(LX + 24, RX - 24), TOP + 22, 4); } }
+    detect();
+    for (const k of [...ks]) if (!k.dead && k.fuse >= 0) { k.fuse -= dt; if (k.fuse < 0) popK(k); }
+    if (chain && !ks.some((k) => !k.dead && (k.hot > 0 || k.fuse >= 0)) && T - lastPop > .5) {
+      if (chain >= 3) floats.push({ x: 180, y: 240, t: 0, s: TX.pr[Math.min(5, Math.floor((chain - 3) / 2))], z: 34 });
+      chain = 0; popN = 0;
+    }
+    let mx = 0;
+    for (const k of ks) if (!k.dead) { if (k.live && k.b.position.y - k.r < LINE && T - k.born > 1 && k.b.speed < 2.2 && k.fuse < 0) k.over += dt; else k.over = Math.max(0, k.over - dt * 2); mx = Math.max(mx, k.over); }
+    danger = mx; if (mx > .4) { wt -= dt; if (wt <= 0) { sfx.warn(); wt = .35; } }
+    if (mx > 3) gameOver();
+  } else if (G === 'over') {
+    finaleT -= dt; if (finaleT <= 0) {
+      const k = ks.filter((q) => !q.dead).sort((a, b) => a.b.position.y - b.b.position.y)[0];
+      if (k) { if (k.f >= 90) crack(k); else { const s0 = score; popK(k); score = s0 + 10; } finaleT = .045; } else if (!pops.length || (overT += dt) > .7) finishOver();
+    }
+  } else if (G === 'result') overT += dt;
+  ks = ks.filter((k) => !k.dead);
+  for (const p of pops) {
+    p.t += dt; p.a += p.va * dt;
+    if (p.z) { p.x += p.vx * dt * .4; p.y += (p.vy + p.t * 700) * dt; if (p.t > 1.1) { p.done = 1; arrive(p); } }
+    else if (p.t < p.d) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 700 * dt; p.x = clamp(p.x, 20, 340); p.sx = p.x; p.sy = p.y; }
+    else { const q = Math.min(1, (p.t - p.d) / .42), e = q * q * (3 - 2 * q); p.x = p.sx + (BX - p.sx) * e; p.y = p.sy + (BY - 20 - p.sy) * e - Math.sin(q * Math.PI) * 40; if (q >= 1) { p.done = 1; arrive(p); } }
+  }
+  pops = pops.filter((p) => !p.done);
+  for (const p of parts) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; if (!p.st) p.vy += 500 * dt; } parts = parts.filter((p) => p.t < p.l); if (parts.length > 260) parts.splice(0, parts.length - 260);
+  for (const a of [floats, rings, words]) for (const p of a) p.t += dt;
+  floats = floats.filter((p) => p.t < 1.1); rings = rings.filter((p) => p.t < .35); words = words.filter((p) => p.t < .55);
+}
+
+/* ---------- 描画 ---------- */
+function txt(s, x, y, z, o = {}) {
+  g.font = `${o.w || 800} ${z}px ${FONT}`; const mw = o.max || 330, w = g.measureText(s).width; if (w > mw) { z *= mw / w; g.font = `${o.w || 800} ${z}px ${FONT}`; }
+  g.textAlign = o.al || 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  if (o.st) { g.strokeStyle = o.st; g.lineWidth = o.lw || z * .22; g.strokeText(s, x, y); } g.fillStyle = o.c || '#fff'; g.fillText(s, x, y);
+}
+function drawK(f, x, y, r, a, hot, sq, tr) {
+  const spr = f === BURNT ? burntSpr : f === BUTTER ? butterSpr : kSpr[f][hot > 0 ? 1 : 0];
+  g.save(); g.translate(x + (tr ? vrnd(-tr, tr) : 0), y + (tr ? vrnd(-tr, tr) : 0));
+  if (hot > 0) { const q = r * 1.75; g.globalAlpha = clamp(hot, 0, 1) * .85; g.drawImage(glowSpr, -q, -q, q * 2, q * 2); g.globalAlpha = 1; }
+  if (sq) { const e = Math.sin(sq * 9) * sq * .16; g.scale(1 + e, 1 - e); }
+  g.rotate(a); const q = r * 1.25 + .5; g.drawImage(spr, -q, -q, q * 2, q * 2); g.restore();
+}
+function drawPop(p, x, y, s, a) { g.save(); g.translate(x, y); g.rotate(a); g.drawImage(pSpr[p.f][p.v], -s, -s, s * 2, s * 2); g.restore(); }
+function bucket(x, y, q, f) {
+  g.save(); g.translate(x, y); const s = 1 + bump * .1; g.scale(s, 2 - s);
+  const n = Math.round(q * 9); for (let i = 0; i < n; i++) { const xx = [-12, 0, 12, -7, 6, -13, 13, -4, 5][i], yy = i < 3 ? -19 : i < 5 ? -26 : i < 7 ? -21 : -32; g.drawImage(pSpr[(i + f) % 4][i % 3], xx - 10, yy - 10, 20, 20); }
+  g.beginPath(); g.moveTo(-23, -18); g.lineTo(23, -18); g.lineTo(17, 28); g.lineTo(-17, 28); g.closePath(); g.save(); g.clip(); g.fillStyle = '#fff'; g.fillRect(-30, -20, 60, 50); g.fillStyle = '#e8304a';
+  for (let i = -2; i <= 2; i += 2) { g.beginPath(); g.moveTo(i * 9.4 - 4.7, -18); g.lineTo(i * 9.4 + 4.7, -18); g.lineTo(i * 7 + 3.5, 28); g.lineTo(i * 7 - 3.5, 28); g.fill(); } g.restore(); g.lineWidth = 1.6; g.strokeStyle = '#4a1a20'; g.stroke(); g.restore();
+}
+function landing(x, r) { let y = FLOOR - r; for (const k of ks) { const dx = Math.abs(k.b.position.x - x), d = r + k.r; if (dx < d) y = Math.min(y, k.b.position.y - Math.sqrt(d * d - dx * dx)); } return y; }
+function joined(x, y, r) {   // ここに落とすと、つながる豆
+  const set = new Set(), st = []; let hot = false; if (held >= 90) return { set, pop: true };
+  for (const k of ks) if (k.f === held && k.live && Math.hypot(k.b.position.x - x, k.b.position.y - y) < k.r + r + 4) { set.add(k); st.push(k); }
+  while (st.length) { const a = st.pop(); if (a.hot > .25) hot = true; for (const o of ks) if (o.live && o.f === held && !set.has(o) && near(a, o, 3)) { set.add(o); st.push(o); } }
+  return { set, pop: set.size + 1 >= P.nc || (hot && set.size > 0) };
+}
+function render() {
+  g.setTransform(1, 0, 0, 1, 0, 0); if (bg) g.drawImage(bg, 0, 0);
+  const sx = vrnd(-shake, shake) * .5, sy = vrnd(-shake, shake) * .5;
+  g.setTransform(DPR * S, 0, 0, DPR * S, DPR * (OX + sx * S), DPR * sy * S);
+  if (warm > 0) { g.globalAlpha = warm * .55; g.globalCompositeOperation = 'lighter'; g.drawImage(glowSpr, LX - 40, FLOOR - 330, RX - LX + 80, 460); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; }
+  // 電球
+  for (let i = 0; i < 15; i++) { const on = G === 'play' && feedT < 2 ? Math.floor(T * 8) % 2 === 0 : chain >= 2 ? (i + Math.floor(T * 14)) % 3 === 0 : (i + Math.floor(T * 2)) % 2 === 0; g.fillStyle = on ? (G === 'play' && feedT < 2 ? '#ff5040' : '#fff3b0') : '#a85a2a'; g.beginPath(); g.arc(26 + i * 22, TOP - 5, on ? 3.6 : 2.8, 0, TAU); g.fill(); }
+  // 炎
+  for (let i = 0; i < 9; i++) { const x = 52 + i * 32, h = 9 + Math.sin(T * 11 + i * 2) * 2.5 + warm * 10; g.fillStyle = warm > .4 ? '#ffb12e' : '#4aa8ff'; g.beginPath(); g.moveTo(x - 6, FLOOR + 23); g.quadraticCurveTo(x - 6, FLOOR + 15, x, FLOOR + 23 - h); g.quadraticCurveTo(x + 6, FLOOR + 15, x + 6, FLOOR + 23); g.fill(); }
+  if (G === 'title') { renderTitle(); return; }
+  // 限界線
+  const dg = clamp(danger / 3, 0, 1); g.setLineDash([7, 6]); g.lineWidth = 2 + dg * 2; g.strokeStyle = danger > .4 ? (Math.floor(T * 8) % 2 ? '#ff4040' : '#ffd0d0') : 'rgba(255,255,255,.35)'; g.beginPath(); g.moveTo(LX, LINE); g.lineTo(RX, LINE); g.stroke(); g.setLineDash([]);
+  // 落とす豆とねらい
+  if (G === 'play') {
+    const r = held === BUTTER ? 21 : 20, x = clamp(aim, LX + r + 2, RX - r - 2), ly = landing(x, r);
+    g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = 2; g.setLineDash([3, 7]); g.beginPath(); g.moveTo(x, TOP + 46); g.lineTo(x, ly - r); g.stroke(); g.setLineDash([]);
+    if (cool <= 0) { g.globalAlpha = .38; drawK(held, x, ly, r, 0, 0, 0, 0); g.globalAlpha = 1; }
+    const jo = joined(x, ly, r);
+    if (jo.pop && cool <= 0) { const q = r + 7 + Math.sin(T * 14) * 3; g.strokeStyle = '#fff6a0'; g.lineWidth = 4; g.beginPath(); for (let i = 0; i < 24; i++) { const a = i / 24 * TAU + T, m = q + (i % 2 ? 6 : 0); g.lineTo(x + Math.cos(a) * m, ly + Math.sin(a) * m); } g.closePath(); g.stroke(); }
+    for (const k of jo.set) if ( !k.dead) { g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(k.b.position.x, k.b.position.y, k.r + 3, 0, TAU); g.stroke(); }
+    const lim = dropLimit() - idle, u = cool > 0 ? 1 - cool / .34 : 1; drawK(held, x, TOP + 26, r * u, 0, 0, 0, lim < 1 ? 1.6 : 0);
+  }
+  g.lineCap = 'round';
+  for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) { const a = ks[i], b = ks[j]; if (a.f === b.f && a.f < 90 && a.live && b.live && near(a, b, 3)) { g.strokeStyle = FL[a.f].l; g.lineWidth = 17; g.beginPath(); g.moveTo(a.b.position.x, a.b.position.y); g.lineTo(b.b.position.x, b.b.position.y); g.stroke(); g.strokeStyle = FL[a.f].c; g.lineWidth = 12; g.stroke(); } }
+  for (const k of ks) { const p = k.b.position, lit = k.fuse >= 0; const s = lit ? 1 + (.35 - Math.min(.35, k.fuse)) * .55 : 1; drawK(k.f, p.x, p.y, k.r * s, k.b.angle, lit ? 1 : k.hot, k.sq, lit ? 2 : k.hot > 0 ? .5 : 0); if (lit) { g.globalAlpha = .45 * (1 - Math.min(1, k.fuse / .4)); g.fillStyle = '#fff'; g.beginPath(); g.arc(p.x, p.y, k.r * s, 0, TAU); g.fill(); g.globalAlpha = 1; } }
+  for (const p of parts) { g.globalAlpha = 1 - p.t / p.l; g.fillStyle = p.c; g.beginPath(); g.arc(p.x, p.y, p.r * (p.st ? 1 + p.t * 2 : 1), 0, TAU); g.fill(); } g.globalAlpha = 1;
+  for (const p of rings) { const q = p.t / .35; g.globalAlpha = 1 - q; g.strokeStyle = p.c; g.lineWidth = 7 * (1 - q) + 1; g.beginPath(); g.arc(p.x, p.y, p.r + (p.m - p.r) * Math.sqrt(q), 0, TAU); g.stroke(); } g.globalAlpha = 1;
+  // ガラスのつや
+  g.fillStyle = 'rgba(255,255,255,.06)'; g.beginPath(); g.moveTo(LX + 8, TOP + 10); g.lineTo(LX + 34, TOP + 10); g.lineTo(LX + 20, FLOOR - 60); g.lineTo(LX + 8, FLOOR - 60); g.fill();
+  for (const p of words) { const q = p.t / .55; g.save(); g.translate(p.x, p.y - q * 24); g.rotate(p.a); g.globalAlpha = 1 - q * q; txt(p.s, 0, 0, p.z * Math.min(1, .5 + q * 4), { st: '#5a1220', c: p.c }); g.restore(); }
+  if (chain >= 2) { const z = 26 + Math.min(26, chain * 3), pu = 1 + Math.max(0, .25 - (T - lastPop)) * .8; g.save(); g.translate(180, LINE + 60); g.scale(pu, pu); g.rotate(-.05); txt(chain + ' ' + TX.chain, 0, 0, z, { st: '#8c1020', c: chain >= 8 ? '#ff9df0' : chain >= 5 ? '#ffd23c' : '#fff', max: 280 }); g.restore();
+    const h = Math.max(0, ...ks.map((k) => (k.hot > 0 ? k.hot / k.hotM : 0))); g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(120, LINE + 92, 120, 6); g.fillStyle = '#ff8a2a'; g.fillRect(120, LINE + 92, 120 * h, 6); }
+  renderTop();
+  for (const p of pops) if (!p.z) { const gr = Math.min(1, p.t / .1), q = p.t < p.d ? 1 : 1 - (p.t - p.d) / .42 * .5; drawPop(p, p.x, p.y, (10 + 17 * gr) * q, p.a); }
+  for (const p of pops) if (p.z) { g.globalAlpha = clamp(2.6 - p.t * 2.6, 0, .8); drawPop(p, p.x, p.y, 25 + p.t * p.t * 130, p.a); g.globalAlpha = 1; }
+  for (const p of floats) if (p.t > 0) { const q = p.t / 1.1; g.globalAlpha = Math.min(1, 3 - q * 3); txt(p.s, p.x, p.y - 34 * Math.sqrt(q), p.z * Math.min(1, .4 + p.t * 7), { st: '#6a1020', c: '#fff2a8' }); g.globalAlpha = 1; }
+  // あおるボタン
+  const by = H - 58, on = tossN > 0; g.fillStyle = on ? '#7a1020' : '#5c1a26'; g.beginPath(); g.roundRect(60, by + 4, 240, 48, 24); g.fill(); g.fillStyle = on ? '#ffd23c' : '#96606a'; g.beginPath(); g.roundRect(60, by, 240, 48, 24); g.fill();
+  txt(TX.toss, 165, by + 24, 17, { c: on ? '#5a1220' : '#d8b4ba', max: 160 }); for (let i = 0; i < 3; i++) { g.fillStyle = i < tossN ? '#e8304a' : 'rgba(90,18,32,.25)'; g.beginPath(); g.arc(256 + i * 13, by + 24, 5, 0, TAU); g.fill(); }
+  if (hintT > 0 && G === 'play') { g.globalAlpha = Math.min(1, hintT); txt(hintT > 8 ? TX.hint : hintT > 4 ? TX.hint2 : TX.hint3, 180, FLOOR + 14, 17, { st: '#3a0a18', lw: 5 }); g.globalAlpha = 1; }
+  if (feedT < 2 && G === 'play' && danger < .6) { g.globalAlpha = .6 + .4 * Math.sin(T * 16); txt('▼ ' + TX.rain + ' ▼', 180, TOP + 80, 16, { st: '#8c1020', c: '#ffd0a0' }); g.globalAlpha = 1; }
+  if (danger > .6 && G === 'play') txt(TX.danger, 180, LINE + 18, 24, { st: '#a00018', c: '#fff' });
+  if (danger > .6 && G === 'play' && tossN > 0) { const q = 3 + Math.sin(T * 14) * 3; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.roundRect(60 - q, H - 58 - q, 240 + q * 2, 48 + q * 2, 26); g.stroke(); }
+  if (bannerT > 0 && G === 'play') { const a = Math.min(1, bannerT * 3); g.globalAlpha = a; txt(banner, 180, FLOOR - 230, 32, { st: '#8c1020', c: '#ffe76a' }); if (banner2) txt(banner2, 180, FLOOR - 196, 18, { st: '#3a0a18' }); g.globalAlpha = 1; }
+  if (G === 'over' && T % .3 < 2) txt(TX.over, 180, H * .4, 34, { st: '#8c1020', c: '#fff' });
+  if (G === 'result') renderResult();
+}
+function renderTop() {
+  txt(Math.round(shown).toLocaleString(), 14, 26, 28, { al: 'left', c: '#fff', st: '#3a0a18', lw: 5, max: 190 });
+  txt(TX.best + ' ' + Math.max(best.score, score).toLocaleString(), 346, 17, 14, { al: 'right', c: '#ffdca0', w: 700, max: 140 });
+  txt(served < 10 ? TX.seats(10 - served) : TX.guests(served), 346, 35, 13, { al: 'right', c: '#fff', w: 700, max: 140, st: '#3a0a18', lw: 4 });
+  // つぎ
+  g.fillStyle = 'rgba(30,5,15,.55)'; g.beginPath(); g.roundRect(12, 50, 62, 70, 14); g.fill(); g.strokeStyle = 'rgba(255,220,160,' + (.35 + swT * .6) + ')'; g.lineWidth = 2; g.stroke(); txt(TX.next, 43, 63, 13, { c: '#ffdca0', w: 700, max: 56 }); txt('⇄', 64, 111, 15, { c: '#ffdca0' }); drawK(nxt, 41, 93, 17 + swT * 3, 0, 0, 0, nxt === BUTTER ? .6 : 0);
+  // お客さん
+  const inn = Math.min(1, custT * 3), hop = happyT > 0 ? Math.abs(Math.sin(T * 12)) * 7 : 0;
+  g.save(); g.beginPath(); g.rect(0, 34, 360, TOP - 12 - 34); g.clip(); animal(302, 88 + (1 - inn) * 60 - hop, 25, cust, happyT > 0 || bump > 0, T); g.restore();
+  if (happyT > 0 && happyT < .25) { cust = (cust + 1 + Math.floor(rnd(3))) % 8; fav = Math.floor(rnd(nCol())); happyT = 0; custT = 0; }
+  bucket(BX, BY, happyT > 0 ? 1 : fill / need, fav);
+  // ふきだし: 好きな味は2倍
+  g.fillStyle = '#fff'; g.beginPath(); g.roundRect(88, 54, 112, 34, 14); g.fill(); g.beginPath(); g.moveTo(196, 64); g.lineTo(208, 70); g.lineTo(196, 78); g.fill();
+  g.drawImage(pSpr[fav][0], 96, 57, 28, 28); g.save(); g.translate(130, 71); g.fillStyle = FL[fav].c; g.restore(); txt('×2', 142, 72, 18, { c: FL[fav].d }); g.save(); g.translate(176, 71); g.fillStyle = '#ff4d6d'; shape(g, 1, 8); g.fill(); g.restore();
+  g.fillStyle = 'rgba(30,5,15,.6)'; g.beginPath(); g.roundRect(88, 98, 112, 16, 8); g.fill(); const q = happyT > 0 ? 1 : clamp(fill / need, 0, 1); if (q > 0) { g.fillStyle = '#ffcf3a'; g.beginPath(); g.roundRect(90, 100, Math.max(12, 108 * q), 12, 6); g.fill(); }
+  txt(happyT > 0 ? '♥' : TX.left(Math.max(0, need - fill)), 144, 106.5, 12, { c: '#fff', st: '#3a0a18', lw: 3 });
+}
+function renderTitle() {
+  const y0 = H * .5;
+  for (let i = 0; i < 16; i++) { const a = T * .5 + i * 2.4, x = 180 + Math.sin(i * 5.3 + T * .4) * 150, y = TOP + 20 + ((i * 97 + T * (40 + i % 5 * 12)) % (FLOOR - TOP - 60)); if (i % 2) drawPop({ f: i % 5, v: i % 3 }, x, y, 15, a); }
+  for (let i = 0; i < 7; i++) { const h = Math.max(0, Math.sin(T * 3 + i * 1.7)) * 26; drawK(i % 5, 54 + i * 42, FLOOR - 21 - h, 21, Math.sin(T * 2 + i) * .15, i === Math.floor(T * 1.5) % 7 ? 1 : 0, 0, 0); }
+  g.save(); g.translate(180, 62); g.rotate(-.04); g.scale(1 + Math.sin(T * 5) * .02, 1); txt(TX.t1, 0, 0, 52, { st: '#8c1020', lw: 14, c: '#ffd93c', w: 900, max: 320 }); g.restore(); txt(TX.t2, 180, 108, 28, { st: '#3a0a18', lw: 7, w: 900 });
+  g.fillStyle = 'rgba(30,5,20,.72)'; g.beginPath(); g.roundRect(30, y0 - 120, 300, 186, 18); g.fill();
+  drawK(1, 86, y0 - 88, 16, 0, 0, 0, 0); drawK(1, 118, y0 - 88, 16, 0, 0, 0, 0); drawK(1, 150, y0 - 88, 16, 0, 0, 0, 0); drawK(1, 182, y0 - 88, 16, 0, 0, 0, 0); txt('→', 212, y0 - 88, 18); drawPop({ f: 1, v: 0 }, 246, y0 - 88, 20, T);
+  txt(TX.h1, 180, y0 - 56, 15, { max: 284 }); drawK(2, 134, y0 - 18, 16, 0, 1, 0, .5); drawK(2, 166, y0 - 18, 16, 0, 1, 0, .5); txt('→', 196, y0 - 18, 18); drawPop({ f: 2, v: 1 }, 230, y0 - 18, 20, T);
+  txt(TX.h2, 180, y0 + 14, 15, { max: 284, c: '#ffc9a0' }); txt(TX.h3, 180, y0 + 44, 14, { max: 284, w: 600 });
+  if (T % 1.2 < .85) txt(TX.start, 180, y0 + 104, 25, { st: '#8c1020', c: '#fff' });
+  if (best.score) txt(TX.best + ' ' + best.score.toLocaleString(), 180, H - 34, 16, { c: '#ffe7b0', st: '#3a0a18', lw: 4 });
+}
+function renderResult() {
+  const a = Math.min(1, overT * 4), y = H * .5; g.globalAlpha = a; g.fillStyle = 'rgba(25,4,14,.82)'; g.beginPath(); g.roundRect(26, y - 160, 308, 330, 22); g.fill();
+  txt(TX.over, 180, y - 128, 22, { c: '#ffb9a8' }); txt(score.toLocaleString(), 180, y - 80, 54, { c: '#ffd93c', st: '#8c1020', lw: 9, w: 900, max: 280 });
+  txt(newBest ? TX.nb : TX.best + ' ' + best.score.toLocaleString(), 180, y - 36, 18, { c: newBest ? '#ff9df0' : '#ffe7b0' });
+  const n = Math.min(served, 14); for (let i = 0; i < n; i++) animal(180 + (i % 7 - (Math.min(n - (i >= 7 ? 7 : 0), 7) - 1) / 2) * 36, y + 4 + (i >= 7 ? 32 : 0) - Math.abs(Math.sin(T * 5 + i)) * 4, 11, i, true, T);
+  txt(served >= 10 ? TX.full + ' ' + TX.guests(served) : TX.guests(served) + ' / 10', 180, y + 66, 19); txt(TX.maxc(maxChain), 180, y + 94, 19, { c: '#ffc9a0' });
+  if (overT > .7 && T % 1.2 < .85) txt(TX.again, 180, y + 138, 21, { st: '#8c1020' }); g.globalAlpha = 1;
+}
+
+/* ---------- 入力 ---------- */
+let pid = null;
+const pos = (e) => [(e.clientX - OX) / S, e.clientY / S];
+addEventListener('pointerdown', (e) => {
+  initAudio(); const [x, y] = pos(e);
+  if (G === 'title') { reset(); return; } if (G === 'result') { if (overT > .7) reset(); return; } if (G !== 'play') return;
+  if (y > H - 64) { toss(); return; }
+  if (x < 84 && y > 40 && y < 126) { swap(); return; }
+  if (pid !== null) return; pid = e.pointerId; dragging = true; aim = clamp(x, LX, RX);
+});
+addEventListener('pointermove', (e) => { if (e.pointerId === pid) aim = clamp(pos(e)[0], LX, RX); });
+addEventListener('pointerup', (e) => { if (ac && ac.state !== 'running') ac.resume(); if (e.pointerId !== pid) return; pid = null; aim = clamp(pos(e)[0], LX, RX); drop(); });
+addEventListener('pointercancel', (e) => { if (e.pointerId === pid) pid = null; });
+document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume(); });
+addEventListener('resize', resize); resize();
+let last = 0, acc = 0;
+function frame(t) {
+  requestAnimationFrame(frame); let dt = Math.min(.05, (t - last) / 1000 || 0); last = t; if (Math.abs(dt - 1 / 60) < .002) { dt = 1 / 60; acc = 0; } acc += dt; let n = 0;   // 60Hzの画面では1コマに1回きっちり進める
+  while (acc >= 1 / 60 - .0005 && n++ < 3) { update(1 / 60); acc -= 1 / 60; } if (acc > .05) acc = 0; render();
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
