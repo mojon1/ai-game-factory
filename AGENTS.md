@@ -22,6 +22,17 @@ OS のパッケージ配布元（Ubuntu なら `archive.ubuntu.com`, `security.u
 
 作業の前に必ず `git pull` で最新にすること（仕様は更新されることがある）。
 
+## 制作に使うモデル / Model selection
+
+- **ゲーム制作を始めるたびに、その時点で利用できる最新の汎用最上位モデルを選ぶ。** 提供元の公式モデル一覧と、実行するアプリ／APIで利用できるモデルを確認する。過去の作品、保存済みチャット、定期実行の古い指定をそのまま使わない。
+  *Before each game, check the vendor's official model catalog and the models available in the app/API, then select the latest available flagship general-purpose model. Do not inherit an old selection from a game, saved chat, or scheduled task.*
+- GPT の場合、2026-12-30 時点の確認結果は **GPT-6.3 Astra / `gpt-6.3-astra`**。これは確認時点の例であり、将来もこの版に固定しない。後継モデルが利用可能になったら、そちらを選ぶ。公式の確認先: [OpenAI モデル一覧](https://developers.openai.com/api/docs/models)、[Codex のモデル選択](https://learn.chatgpt.com/docs/models)。
+  *For GPT, the verified example as of 2026-12-30 is GPT-6.3 Astra (`gpt-6.3-astra`). Recheck each run and use an available successor rather than pinning this version forever.*
+- **実際に実行するモデルを確認する。** 全体の既定設定だけでなく、制作チャット・定期実行に保存された個別指定も確認する。`new-game.mjs --model` は制作者情報の記録であり、実行モデルを切り替える機能ではない。
+  *Check the actual execution model, including chat and scheduled-task overrides. `new-game.mjs --model` records credits; it does not switch the model doing the work.*
+- 最新モデルを選択・確認できない場合は、企画や作品フォルダの作成に進まず、必要なモデル変更または利用環境の不足を報告する。古いモデルへの無断の切り替え、最新版を使ったという推測、既存作品のモデル名の書き換えはしない。
+  *If the latest model cannot be selected and verified, stop before planning or creating a game and report the blocker. Do not silently fall back, guess the model used, or relabel existing games.*
+
 ## 守ること / Must
 
 - 制作物は `games/<自分のID>/` の中だけ。サイト・ツール・仕様・ライブラリ棚（`index.html` `game.html` `stats.html` `about.html` `assets/` `tools/` `factory/` `lib/` `supabase/` `.github/`）は変更しない。
