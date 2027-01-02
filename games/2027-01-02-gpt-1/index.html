@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>もしもし、十年前のぼく</title>
+<style>
+*{touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#130f2c}
+canvas{display:block;width:100vw;height:100vh;height:100dvh}
+</style></head><body><canvas></canvas>
+<script>
+'use strict';
+const LANG=new URLSearchParams(location.search).get('lang')||(/^ja/i.test(navigator.language)?'ja':'en');
+const ja=LANG==='ja',script={
+ ja:{
+ reels:'撮影済み',lobby:'ロビーの公衆電話',onAir:'撮影の相談',take:'最後の一コマ',
+ recallLines:['ふたりで転んで、弟も笑ったよ。','船を釣った糸、月まで届きそうだ。','小石の谷、弟の指が映っちゃった。','弟、地球の石を大事に持ってる。','何回もただいまって言っちゃった。','客席から、おかえりって聞こえた。'],
+ nextLines:['まだフィルムが少し残ってる。','次は、何を撮ろうか？」'],
+ againLines:['看板に数字が灯った。別の撮り方なら、','ほかの数字も見えるかもしれない。','もう一度、受話器に手を伸ばす。'],
+ allLines:['三つの数字。どこかで見たような……。','映写室の内線番号だ。','閉館まで、まだ少しだけ時間がある。'],
+ title:'もしもし、十年前のぼく',logo:['もしもし、','十年前のぼく'],sub:'月影座・最後の夜',start:'タップでスタート',intro:['十年前の自分に、映画の結末を伝えよう。','三つの数字がそろうと、もう一本の電話が。'],
+ now:'今夜 ／ 月影座',past:'十年前のぼく',later:'十年後のぼく',hint:'下の言葉をタップして進めよう',pickup:'受話器を取る',recall:'もう一度、十年前へ',call:'看板の番号にかける',back:'もどる',repeat:'タップでもう一度',listen:'続きを聞く',credit:'映写室',dial:'看板の順に番号を押す',wrong:'つながらない。もう一度',special:'最後の上映',found:'点灯',complete:'秘密の電話',reply:'弟の声',finish:'幕を閉じる',film:'月 影 座',end:'終',other:'まだ選んでいない撮影案で、次の数字を灯そう',ready:'番号がそろった。次は電話をかけよう',heard:'また、この声を聞ける。',
+ opening:['今夜で閉館の月影座。弟とけんかして、','一緒に撮った映画は未完成のままだ。','ロビーの公衆電話が鳴った。'],
+ kid:['「もしもし？ ぼく、十年後のぼくに','　かけてるんだ。弟が泣いてる。','　月旅行の映画、最後はどう撮る？」'],
+ ideas:['ダンボールの船を飛ばそう','月の石を見つけよう','地球へ帰ってこよう'],
+ scenes:[
+ ['「でも、船はひとり乗りだよ。','　ぼくも弟も乗りたくて、取り合いに','　なったんだ。どっちが乗る？」'],
+ ['「弟が、ポケットの石を出したよ。','　これ、さっき駐車場で拾ったやつだ。','　月の石には見えないよ」'],
+ ['「帰ってきても、屋上には誰もいない。','　弟は、おかえりって言ってくれる人が','　ほしいんだって」']
+ ],
+ choices:[['船の底を抜いて二人で走れ','船は空っぽで飛ばせ'],['石の方を大きく撮れ','石を弟に返そう'],['一人ずつ、交代で帰ろう','客席のみんなに頼もう']],
+ shots:['二人乗り','無人飛行','月の山脈','宝物','二つの玄関','おかえり'],
+ after:[
+ ['船の下から、四本の足が出ていた。','転んだ弟の手を引いて、ぼくも転ぶ。','十年ぶりに、弟の笑い声を聞いた。'],
+ ['釣り糸で浮いた船が、月を横切る。','画面の隅には、糸を引く二人の影。','ぼくら、ちゃんと一緒に乗っていた。'],
+ ['小石のひびが、月の深い谷になった。','谷の底で弟の指先が、ちょっと動く。','世界一大きな、ぼくらだけの秘密だ。'],
+ ['弟は小石を船の窓に貼った。','「地球から持ってきたんだ」と胸を張る。','月で一番珍しい石は、地球の石だった。'],
+ ['一人が降りて、もう一人が迎える。','何度も入れ替わるうちに夜が明けた。','「ただいま」だけでフィルムが尽きた。'],
+ ['弟が画面の向こうで耳に手を当てる。','がらんとした今夜の客席で、ぼくは','ひとり、声を張った。「おかえり！」']
+ ],
+ secret:[['「……兄ちゃん？ 映写室にいるよ。','　ずっと待ってた。あの映画さ、','　最後にもう一カットだけ撮らない？」'],['カメラを客席に向けて、二人で座る。','十年待った最後の一コマは、','同じ映画を見ている、ぼくらの背中。']],
+ yes:'隣の席、空いてるよ'
+ },
+ en:{
+ reels:'Scenes',lobby:'Lobby payphone',onAir:'A question from the set',take:'The last frame',
+ recallLines:['We fell over and he laughed too.','That string almost reached the moon.','His finger got in the shot!','He still carries that Earth rock.','We kept saying I’m home.','Someone out there said welcome home.'],
+ nextLines:['There’s a little film left.','What should we shoot now?”'],
+ againLines:['A digit lights up on the marquee.','Maybe another scene will reveal more.','I reach for the receiver again.'],
+ allLines:['Three digits. I know that number.','It’s the projection room extension.','There’s still time before they close.'],
+ title:'Hello, Ten Years Ago',logo:['HELLO,','TEN YEARS AGO'],sub:'LAST NIGHT AT THE LUNA',start:'Tap to start',intro:['Tell your younger self how to end a film.','Find three digits to make one last call.'],
+ now:'Tonight at the Luna',past:'Me, ten years ago',later:'Me, ten years later',hint:'Tap a line below to choose',pickup:'Pick up the phone',recall:'Call the past again',call:'Dial the number on the sign',back:'Back',repeat:'Tap to play again',listen:'Keep listening',credit:'Projection room',dial:'Dial the digits on the sign in order',wrong:'No answer. Try again',special:'One last screening',found:'Lit',complete:'A secret call',reply:'My little brother',finish:'Close the curtain',film:'L U N A',end:'END',other:'Pick another film idea to light the next digit',ready:'All lit! Make a call on your next visit',heard:'I can hear his voice again.',
+ opening:['The Luna closes tonight. My brother','and I fought and never finished our film.','The payphone in the lobby rings.'],
+ kid:['“Hello? Is this me in ten years?','My little brother is crying. How do we','end our movie about a trip to the moon?”'],
+ ideas:['Launch the cardboard ship','Find a moon rock','Come home to Earth'],
+ scenes:[
+ ['“But the ship only has one seat.','We both want to fly. That’s why we','fought. Who gets to go?”'],
+ ['“He just took a pebble out of his pocket.','I saw him pick it up in the parking lot.','It looks nothing like a moon rock.”'],
+ ['“There’s nobody on the roof to meet us.','He wants someone to say welcome','home when we get back.”']
+ ],
+ choices:[['Cut out the floor and run together','Launch it empty'],['Film the rock up close','Give it back to him'],['Take turns coming home','Ask the audience']],
+ shots:['Two aboard','Unmanned flight','Moon mountains','Treasure','Two doorways','Welcome home'],
+ after:[
+ ['Four feet run under the ship. He trips,','I try to help and down I go too. His laugh!','I haven’t heard it in ten years.'],
+ ['A ship on a string crosses the moon.','In the corner, two shadows pull the line.','We both made it aboard after all.'],
+ ['A crack becomes a deep lunar valley.','At the bottom, his fingertip twitches.','Our biggest little secret.'],
+ ['He tapes the pebble to the window.','“I brought it from Earth!” Of course.','On the moon, an Earth rock is rare.'],
+ ['We take turns landing and greeting','each other until dawn. A whole reel','of nothing but “I’m home!”'],
+ ['My brother cups his ear on screen.','Tonight, in the empty theater, I shout','as loud as I can. “Welcome home!”']
+ ],
+ secret:[['“Hey, big brother. I’m in the booth.','I’ve been waiting. How about we film','just one more shot?”'],['We point the camera at the seats.','Ten years later, our last shot is us,','side by side, watching the same film.']],
+ yes:'The seat next to me is free'
+ }
+};
+const w=ja?script.ja:script.en;
+document.documentElement.lang=ja?'ja':'en';document.title=w.title;
+const canvas=document.querySelector('canvas'),c=canvas.getContext('2d');
+let scale=1,ox=0,oy=0;
+function resize(){
+ const width=canvas.clientWidth,height=canvas.clientHeight,d=Math.min(devicePixelRatio||1,2);
+ if(!width||!height)return;
+ canvas.width=Math.round(width*d);canvas.height=Math.round(height*d);
+ scale=Math.min(width/360,height/640);ox=(width-360*scale)/2;oy=(height-640*scale)/2;
+ c.setTransform(d*scale,0,0,d*scale,d*ox,d*oy);c.lineJoin=c.lineCap='round';
+}
+resize();addEventListener('resize',resize);
+for(const name of ['contextmenu','selectstart','gesturestart'])addEventListener(name,e=>e.preventDefault(),{passive:false});
+const send=(agf,info={})=>parent.postMessage({agf,...info},'*');
+const code='384';
+let state='title',time=0,age=0,elapsed=0,route=-1,shot=-1,seen=0,unlocked=false;
+let memory=-1;
+let pad='',wrong=false,buttons=[],pointer=null,held=null,audio;
+const lit=i=>!!(seen&(3<<(2*i)));
+const count=()=>[0,1,2].filter(lit).length;
+addEventListener('message',e=>{
+ if(e.source===parent&&e.data?.agf==='loaded'){
+  if(Number.isInteger(e.data.data?.last)&&memory<0)memory=e.data.data.last;
+  seen|=(e.data.data?.seen||0)&63;
+  unlocked=unlocked||e.data.data?.done===true;
+ }
+});
+send('load');
+function click(a,b,len=.1,wait=0){
+ try{
+  if(!audio)return;
+  const t=audio.currentTime+wait,o=audio.createOscillator(),g=audio.createGain();
+  o.type='triangle';o.frequency.setValueAtTime(a,t);o.frequency.exponentialRampToValueAtTime(b,t+len);
+  g.gain.setValueAtTime(.045,t);g.gain.exponentialRampToValueAtTime(.0001,t+len);
+  o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+len);
+ }catch{}
+}
+function go(next){
+ state=next;age=0;held=null;buttons=[];
+ if(state==='end'){
+  if(shot===6)unlocked=true;else{seen|=1<<shot;memory=shot}
+  send('save',{data:{seen,done:unlocked,last:memory}});send('end');
+ }
+ if(state==='lobby'||state==='secret'){click(955,730,.21);click(970,705,.18,.21)}
+ else click(380,90,.08);
+}
+function begin(){
+ elapsed=0;route=shot=-1;pad='';wrong=false;send('start');go('lobby');
+}
+function dial(n){
+ wrong=false;pad+=n;click(500,240,.05);
+ if(pad.length===3){
+  if(pad===code){shot=6;go('secret')}
+  else{pad='';wrong=true;click(160,68,.19)}
+ }
+}
+const ink='#170f32',plum='#412148',paper='#fff3cf',gold='#ffcf61',aqua='#67f1db',red='#ff634e';
+const {sin,cos,PI}=Math;
+function paint(f,e,b=2){
+ if(f){c.fillStyle=f;c.fill()}
+ if(e){c.strokeStyle=e;c.lineWidth=b;c.stroke()}
+}
+function box(x,y,w,h,r,f,e,b){
+ c.beginPath();c.roundRect(x,y,w,h,r);paint(f,e,b);
+}
+function dot(x,y,r,f,e,b){
+ c.beginPath();c.arc(x,y,r,0,2*PI);paint(f,e,b);
+}
+function line(p,e,b,f=null){
+ c.beginPath();for(let i=0;i<p.length;i+=2)c.lineTo(p[i],p[i+1]);if(f)c.closePath();paint(f,e,b);
+}
+function grad(y,h,colors){
+ const g=c.createLinearGradient(0,y,0,y+h);
+ colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v));return g;
+}
+function txt(t,x,y,size,color=paper,max=324,weight=850){
+ c.font=weight+' '+size+'px system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif';
+ c.textAlign='center';c.textBaseline='middle';c.fillStyle=color;c.fillText(t,x,y,max);
+}
+function glow(x,y,r,col){
+ let g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,col);g.addColorStop(1,col.slice(0,7)+'00');dot(x,y,r,g);
+}
+function sky(){
+ box(-500,-500,1360,1640,0,ink);
+ box(-500,-240,1360,600,0,grad(0,320,['#191638','#583a87','#e56b83','#ffac67']));
+ for(let i=0;i<68;i++){
+  let x=(i*193)%360,y=(i*47)%215;
+  dot(x,y,1+.56*sin(time*1.8+i),i%3?'#fff9cfa8':paper);
+ }
+ const mx=262,my=state==='title'?192:114;
+ glow(mx,my,99,'#ffbe5099');dot(mx,my,49,'#ffdc83');dot(mx-2,my-3,46,'#fff4cd');
+ for(let [a,b,r] of [[18,-25,8],[30,-11,4],[-25,18,9],[-12,29,3]])dot(mx+a,my+b,r,'#f3d49d77');
+ for(let i=0;i<12;i++){
+  let x=(i*149+time*3)%510-118,y=143+(i*47)%120;
+  box(x,y,45+i*4,3,2,'#ffd0a44d');box(x+21,y-4,24,4,3,'#ffd0a44d');
+ }
+ for(let j=0;j<2;j++)for(let i=0;i<21;i++){
+  let x=i*19-3,y=202+(i*73+j*23)%63+34*j;
+  box(x,y,22,90,0,j?ink:'#59355b');
+  if(i%4===0){line([x+8,y,x+8,y-24],plum,2);line([x,y-17,x+17,y-21],plum,1)}
+  for(let l=0;l<4;l++)if((i+l)%3)box(x+3+(l%2)*8,y+5+10*Math.floor(l/2),4,5,0,(i+l)%4?gold:red);
+ }
+}
+function sign(){
+ box(-4,269,368,76,4,plum,ink,4);
+ box(4,275,352,60,5,ink,red,3);
+ box(13,284,334,42,3,grad(280,46,['#ffd272','#ffebae','#ffb574']));
+ for(let j=0;j<24;j++)for(let y of [279,331])dot(9+14.8*j,y,1.9,(j+Math.floor(time*3))%4?gold:paper);
+ for(let y of [296,310])line([14,y,346,y],'#bc67494d',1);
+ txt(w.film,99,305,ja?26:23,plum,153);
+ for(let i=0;i<3;i++){
+  const x=213+49*i;
+  box(x-19,288,38,34,4,plum);
+  txt(lit(i)?code[i]:'–',x,305,25,lit(i)?aqua:'#a67278');
+ }
+}
+function phone(x,y,k){
+ c.save();c.translate(x,y);c.scale(k,k);
+ box(-41,-35,82,103,8,ink);
+ box(-39,-38,78,98,7,'#b92349',ink,3);
+ box(-31,-35,67,86,6,grad(-32,85,['#ff7851','#ec3654']),ink,2);
+ box(-19,-22,44,11,3,plum,ink);line([-13,-17,17,-17],aqua,3);
+ dot(3,17,21,ink,gold,2);dot(3,17,11,'#fb5c4a');dot(3,17,7,paper);
+ for(let j=0;j<10;j++)dot(3+16*cos(.53*j),17+16*sin(.53*j),3.2,paper);
+ const swing=state==='lobby'?2*sin(32*time):0;
+ c.save();c.translate(swing,0);c.rotate(-.08);
+ box(-51,-22,13,57,6,'#202442',ink,3);
+ for(let z of [-26,31])box(-55,z-10,26,20,6,'#283651',ink,3);
+ line([-48,-12,-48,18],'#6286a0',2);c.restore();
+ for(let j=0;j<11;j++)dot(-44+j*1.7,45+13*sin(j*.3),3,null,ink,2);
+ if(state==='lobby')for(let j=0;j<3;j++)line([-63,-26-j*6,-74,-21-j*12],gold,3);
+ c.restore();
+}
+function kid(x,y,k,coat,dir){
+ c.save();c.translate(x,y);c.scale(k*dir,k);
+ for(let j of [-7,6]){
+  line([j,-20,j+2,0],ink,8);line([j-1,0,j+6,0],paper,4);
+ }
+ box(-14,-49,29,34,8,coat,ink,3);
+ box(-14,-38,8,18,3,'#9e4b55',ink);line([11,-37,20,-29],ink,7);
+ dot(21,-28,4,'#ffbf89');
+ dot(0,-60,22,ink);dot(3,-58,19,'#ffbc82');
+ dot(-7,-67,14,ink);dot(8,-71,10,ink);
+ dot(13,-57,2.5,ink);dot(7,-53,3,'#ef7851');
+ box(-23,-78,40,10,6,coat,ink,2);box(3,-73,24,5,2,coat,ink);
+ line([-12,-43,11,-42],gold,5);
+ c.restore();
+}
+function ship(x,y,k){
+ c.save();c.translate(x,y);c.scale(k,k);
+ for(let d of [-1,1])line([d*13,5,d*29,24,d*29,37,d*12,30],ink,2,red);
+ box(-17,-25,34,56,2,'#e99d57',ink,3);
+ line([-18,-24,0,-48,18,-24],ink,2,red);
+ box(-15,10,30,7,0,'#ffd596');dot(0,-7,11,ink,paper,2);dot(-3,-10,3,aqua);
+ c.restore();
+}
+function picture(){
+ sky();
+ if(state!=='title'){
+  const isPast=state==='kid'||state==='take';
+  const label=isPast?w.past:state==='secret'?w.credit:state==='after'?w.later:state==='end'?w.end:w.now;
+  box(16,17,183,36,18,ink,'#91628b',1.5);
+  dot(33,35,4,isPast?aqua:red);txt(label,117,35,15,paper,141);
+  txt(w.found+'  '+count()+' / 3',290,35,15,gold,106);
+ }
+ box(0,256,360,17,0,'#362046',ink,3);
+ line([0,255,360,255],gold,3);
+ for(let x=5;x<360;x+=34)line([x,255,x,214],plum,2);
+ line([0,214,360,214],plum,3);
+ if(state==='lobby'||state==='dial'||state==='title'){
+  phone(91,199,1.04);
+  if(state==='title')ship(257,192+sin(time*1.4)*3,.62);
+  else kid(186,252,1.08,'#3fbbc2',-1);
+ }else{
+  let shipX=177,shipY=222;
+  if(shot===1){shipX=256;shipY=117+3*sin(time*2)}
+  if(shot===0){
+   shipX=180+65*sin(time*1.5);shipY=182+3*cos(time*11);
+   for(let j=0;j<4;j++){
+    const x=shipX-21+14*j,step=sin(time*11+j*2);
+    line([x,218,x+step*6,237,x+step*10,248+4*step],ink,7);
+    line([x+step*10-2,248+4*step,x+step*10+5,248+4*step],j<2?aqua:gold,5);
+   }
+   ship(shipX,shipY,1.37);
+  }else if(shot===1){
+   line([99,218,shipX,shipY-40,258,220],paper,1);
+   ship(shipX,shipY,.87);
+  }
+  if(state==='secret'){
+   box(0,56,360,209,0,ink);
+   box(14,61,332,183,10,grad(63,182,['#2e1c50','#83445b']),plum);
+   box(32,80,120,82,8,ink,gold);
+   box(40,86,104,70,6,grad(86,70,['#43255e','#ec8852']));
+   dot(94,121,26,paper);
+   line([107,174,152,143,152,207],null,0,'#ffe6a25c');
+   box(135,169,85,52,8,'#23516b',ink,4);
+   box(120,173,20,31,3,'#f5c166',ink,3);
+   for(let x of [154,209]){
+    dot(x,143,28,ink,red,3);dot(x,143,5,paper);
+    for(let i=0;i<6;i++)dot(x+16*cos(i*PI/3+time),143+16*sin(i*PI/3+time),5,'#74465e');
+   }
+   for(let x of [154,163,172,181])line([x,184,x,202],ink,3);
+   dot(206,194,5,aqua);
+   phone(286,177,.69);
+   box(0,221,360,39,3,plum,ink,3);
+   line([0,223,360,223],gold,3);
+  }else if(shot===6){
+   box(0,56,360,202,0,ink);
+   box(40,69,280,136,3,grad(69,136,['#e76477','#ffcd83','#fff6cf']));
+   glow(179,124,69,'#fffcf6cc');dot(179,124,39,paper);
+   ship(178,128+4*sin(time*1.6),.67);
+   for(const x of [0,310])for(let j=0;j<5;j++)box(x+j*10,56,12,177,5,j%2?'#a23351':'#692044');
+   for(let j=0;j<7;j++)box(j*54-12,212,50,44,12,'#742048',ink,3);
+   for(let j=0;j<2;j++){
+    const x=144+j*70,y=193+j*11;
+    box(x-32,y+16,64,51,24,j?red:aqua,ink,3);dot(x,y,26,ink);
+    box(x-28,y-23,56,15,8,j?red:aqua,ink);
+    box(x-34,232,68,28,10,'#ae3851',ink,3);
+   }
+  }else if(route===1&&shot===2){
+   line([16,254,57,182,108,147,158,175,180,224,211,183,249,151,300,184,345,254],ink,3,'#966190');
+   line([57,182,108,147,91,193,16,254],null,0,'#ef9a8a');
+   line([180,224,211,183,249,151,247,206,207,236],null,0,'#ed9990');
+   const y=226+4*sin(time*4);
+   box(161,y,38,42,18,'#ffb583',ink,3);box(170,y+6,19,14,7,'#ffdfb5');
+  }else if(route===1&&shot===3){
+   ship(172,199,1.3);dot(173,190,7,'#8d6683',paper,1.5);
+  }else if(route===1&&shot<0){
+   dot(235,228,7,'#bf8c8c',ink,2);
+  }else if(route===2){
+   box(155,161,51,94,2,ink,gold,3);
+   box(161,167,39,88,1,grad(167,86,[gold,red]));
+   line([168,179,168,253,195,253,195,165],plum,2,'#5c3152');dot(175,213,3,paper);
+  }else if(shot<0)ship(shipX,shipY,.87);
+  if(shot===4){
+   const q=sin(time*2);
+   kid(99+47*q,252,.98,'#49caca',1);kid(258+47*q,252,.79,'#fb6144',-1);
+  }else if(shot===5){
+   kid(180,253,1.57,'#fb6144',-1);
+   for(let i=0;i<3;i++)line([221,157+i*13,238,149+i*21],gold,3);
+  }else if(shot!==0&&shot!==2&&shot!==6){
+   kid(99,252,.98,'#49caca',1);kid(258,252,.79,'#fb6144',-1);
+  }
+ }
+ sign();
+ box(-500,345,1360,850,0,ink);
+}
+function button(label,y,fn,x=22,width=316,h=49,accent=false){
+ const down=held&&held.label===label;
+ const face=down?gold:accent?aqua:paper;
+ box(x,y+4,width,h,12,down?plum:accent?'#20837f':'#b85c55');
+ box(x,y+(down?3:0),width,h,12,face);
+ txt(label,x+width/2,y+h/2+(down?3:0),17,ink,width-18);
+ buttons.push({label,x,y,width,h,fn});
+}
+function dialogue(speaker,lines){
+ txt(speaker,180,363,16,gold);
+ lines.forEach((t,i)=>txt(t,180,395+i*23,ja?16:15,paper,323,620));
+}
+function render(){
+ buttons=[];
+ picture();
+ if(state==='title'){
+  txt(w.sub,180,38,14,gold);
+  txt(w.logo[0],180,74,28,paper);
+  txt(w.logo[1],180,117,ja?42:37,paper);
+  for(let i=0;i<2;i++)txt(w.intro[i],180,411+31*i,16,paper);
+  line([65,489,295,489],'#713e60',2);
+  txt(w.start,180,542+2*sin(time*3),22,aqua);
+  return;
+ }
+ if(state==='lobby'){
+  dialogue(w.lobby,count()===3?w.allLines:count()?w.againLines:w.opening);
+  button(count()?w.recall:w.pickup,471,()=>go('kid'),22,316,50,true);
+  if(count()===3)button(w.call,537,()=>{pad='';wrong=false;go('dial')});
+ }else if(state==='kid'){
+  dialogue(w.onAir,w.recallLines[memory]?[(ja?'「':'“')+w.recallLines[memory],...w.nextLines]:w.kid);
+  w.ideas.forEach((t,i)=>button(t+'   '+(((seen>>(i*2))&1)+((seen>>(i*2+1))&1))+' / 2',459+57*i,()=>{route=i;go('take')},22,316,47));
+ }else if(state==='take'){
+  dialogue(w.take,w.scenes[route]);
+  w.choices[route].forEach((t,i)=>button(t+((seen&(1<<(route*2+i)))?'  ✓':''),475+i*63,()=>{shot=route*2+i;go('after')}));
+ }else if(state==='after'){
+  dialogue(shot===6?w.special:w.shots[shot],shot===6?w.secret[1]:w.after[shot]);
+  button(w.finish,514,()=>go('end'),22,316,50,true);
+ }else if(state==='end'){
+  txt(shot===6?w.special:w.shots[shot],180,389,29,gold);
+  txt(shot===6?w.complete:w.reels+'  '+seen.toString(2).replace(/0/g,'').length+' / 6',180,447,21,aqua);
+  txt(unlocked?w.heard:count()===3?w.ready:w.other,180,498,15);
+  if(age>=.7)txt(w.repeat,180,569,20,paper);
+ }else if(state==='dial'){
+  txt(wrong?w.wrong:w.dial,180,365,17,wrong?red:paper);
+  txt(pad.padEnd(3,'_').split('').join('   '),180,404,23,aqua);
+  for(let n=1;n<=9;n++)button(String(n),429+51*Math.floor((n-1)/3),()=>dial(String(n)),45+92*((n-1)%3),85,44);
+  button(w.back,585,()=>go('lobby'),61,238,44,true);
+ }else if(state==='secret'){
+  dialogue(w.reply,w.secret[0]);
+  button(w.yes,511,()=>go('after'),22,316,50,true);
+ }
+ if(elapsed<4&&state==='lobby'){
+  c.globalAlpha=Math.min(1,4-elapsed);txt(w.hint,180,612,14,gold);c.globalAlpha=1;
+ }
+}
+function hit(e){
+ const x=(e.clientX-ox)/scale,y=(e.clientY-oy)/scale;
+ return buttons.find(b=>x>=b.x&&x<=b.x+b.width&&y>=b.y&&y<=b.y+b.h);
+}
+canvas.addEventListener('pointerdown',e=>{
+ if(pointer!==null)return;
+ try{if(!audio)audio=new AudioContext();audio.resume()}catch{}
+ pointer=e.pointerId;canvas.setPointerCapture(pointer);
+ if(state==='title'||(state==='end'&&age>=.7)){begin();return}
+ held=hit(e);
+});
+canvas.addEventListener('pointermove',e=>{if(pointer===e.pointerId&&held&&held.label!==hit(e)?.label)held=null});
+canvas.addEventListener('pointerup',e=>{
+ if(pointer!==e.pointerId)return;
+ const dest=held;held=null;pointer=null;
+ if(dest&&dest.label===hit(e)?.label)dest.fn();
+});
+for(const name of ['pointercancel','lostpointercapture'])canvas.addEventListener(name,e=>{
+ if(e.pointerId===pointer){pointer=null;held=null}
+});
+let last=0;
+function frame(now){
+ const dt=Math.max(0,Math.min(.05,(now-last)/1000));last=now;
+ time+=dt;age+=dt;elapsed+=dt;render();requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script></body></html>
